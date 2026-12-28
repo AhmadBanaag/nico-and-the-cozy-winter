@@ -3,21 +3,23 @@ import { audioManager } from './AudioManager.js';
 
 export const UIState = Object.freeze({
   MAIN_MENU: 'MAIN_MENU',
+  SETTINGS: 'SETTINGS',
+  LOADING_GAME: 'LOADING_GAME',
   PLAYING: 'PLAYING',
   PAUSED: 'PAUSED',
-  SETTINGS: 'SETTINGS',
   EXITED: 'EXITED',
 });
 
 /**
- * Central UI State Machine.
- * Tracks transitions between Main Menu, Gameplay, Pause Menu, and Settings
- * while ensuring Settings returns to whichever screen opened it.
+ * Central Game & UI State Machine.
+ * Manages transitions between Main Menu, Settings, Loading/Fade,
+ * Active Gameplay (PSX 3D Forest or 2D mode), Pause Menu, and Exit.
  */
 class UIStateManager {
   constructor() {
     this._state = UIState.MAIN_MENU;
     this._settingsReturnState = UIState.MAIN_MENU;
+    this._activeMode = '3d'; // '3d' (PSX Forest) | '2d' (Cozy Top-Down)
     this._screens = {};
     this._gameplayHooks = {
       start: null,
@@ -35,6 +37,10 @@ class UIStateManager {
 
   get state() {
     return this._state;
+  }
+
+  setMode(mode) {
+    this._activeMode = mode === '2d' ? '2d' : '3d';
   }
 
   registerScreens(screens) {
@@ -55,42 +61,89 @@ class UIStateManager {
     }
   }
 
+  _setFade(active) {
+    const fadeEl = document.getElementById('screen-fade');
+    fadeEl?.classList.toggle('is-active', Boolean(active));
+  }
+
+  _wait(ms) {
+    return new Promise((resolve) => window.setTimeout(resolve, ms));
+  }
+
   _syncVisibility() {
     const { mainMenu, settingsMenu, pauseMenu, hud2d, exitScreen, snow } = this._screens;
 
     mainMenu?.setVisible(this._state === UIState.MAIN_MENU);
     settingsMenu?.setVisible(this._state === UIState.SETTINGS);
     pauseMenu?.setVisible(this._state === UIState.PAUSED);
-    hud2d?.setVisible(this._state === UIState.PLAYING || this._state === UIState.PAUSED || (this._state === UIState.SETTINGS && this._settingsReturnState === UIState.PAUSED));
     exitScreen?.setVisible(this._state === UIState.EXITED);
 
-    // Keep cozy menu background & snowfall running on Main Menu, Settings (from menu), and Exit screen
+    // Per GDD: 2D HUD only appears during 2D gameplay; 3D PSX forest has no map/health bar
+    const inGameplaySession =
+      this._state === UIState.PLAYING ||
+      this._state === UIState.PAUSED ||
+      (this._state === UIState.SETTINGS && this._settingsReturnState === UIState.PAUSED);
+
+    hud2d?.setVisible(this._activeMode === '2d' && inGameplaySession);
+
     const showMenuBackdrop =
       this._state === UIState.MAIN_MENU ||
       this._state === UIState.EXITED ||
       (this._state === UIState.SETTINGS && this._settingsReturnState === UIState.MAIN_MENU);
+
     snow?.setActive(showMenuBackdrop);
     document.getElementById('menu-bg-layer')?.classList.toggle('is-visible', showMenuBackdrop);
   }
 
-  showMainMenu() {
-    if (this._state === UIState.PLAYING || this._state === UIState.PAUSED || this._settingsReturnState === UIState.PAUSED) {
+  async showMainMenu() {
+    if (this._state === UIState.LOADING_GAME) return;
+
+    const comingFromGameplay =
+      this._state === UIState.PLAYING ||
+      this._state === UIState.PAUSED ||
+      this._settingsReturnState === UIState.PAUSED;
+
+    if (comingFromGameplay) {
+      this._state = UIState.LOADING_GAME;
+      this._setFade(true);
+      await this._wait(360);
       this._gameplayHooks.stop?.();
     }
+
     this._state = UIState.MAIN_MENU;
     this._settingsReturnState = UIState.MAIN_MENU;
     this._syncVisibility();
     eventBus.emit('game:phase', { phase: 'menu' });
+
+    if (comingFromGameplay) {
+      await this._wait(60);
+      this._setFade(false);
+    }
   }
 
-  startGame() {
+  async startGame() {
+    if (this._state === UIState.LOADING_GAME || this._state === UIState.PLAYING) return;
+
     audioManager.stopMenuMusic();
-    this._state = UIState.PLAYING;
+    this._state = UIState.LOADING_GAME;
     this._settingsReturnState = UIState.MAIN_MENU;
-    this._gameplayHooks.start?.();
+
+    // 1. Fade Main Menu smoothly to black
+    this._setFade(true);
+    await this._wait(460);
+
+    // 2. Hide menu & initialize PSX 3D Forest (or 2D mode)
     this._syncVisibility();
-    eventBus.emit('game:phase', { phase: 'playing2d' });
+    this._gameplayHooks.start?.();
+
+    // 3. Enter PLAYING state and fade smoothly into the forest
+    this._state = UIState.PLAYING;
+    this._syncVisibility();
+    eventBus.emit('game:phase', { phase: this._activeMode === '2d' ? 'playing2d' : 'playing3d' });
     eventBus.emit('game:pause', { paused: false });
+
+    await this._wait(80);
+    this._setFade(false);
   }
 
   pauseGame() {
@@ -112,6 +165,7 @@ class UIStateManager {
   }
 
   openSettings() {
+    if (this._state === UIState.LOADING_GAME) return;
     this._settingsReturnState = this._state === UIState.PAUSED ? UIState.PAUSED : UIState.MAIN_MENU;
     this._state = UIState.SETTINGS;
     this._screens.settingsMenu?.refresh();
@@ -124,15 +178,15 @@ class UIStateManager {
   }
 
   exitGame() {
+    if (this._state === UIState.LOADING_GAME) return;
     audioManager.stopMenuMusic();
     this._gameplayHooks.stop?.();
     this._state = UIState.EXITED;
     this._syncVisibility();
-    // Attempt native window close (works in Electron/PWA); fallback shows cozy goodbye screen
     try {
       window.close();
     } catch {
-      // Browser tab will show cozy Exit screen with Return to Title option
+      // Browser tab falls back to cozy Exit screen
     }
   }
 }

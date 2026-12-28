@@ -171,6 +171,93 @@ class AudioManager {
       this._musicTimer = null;
     }
   }
+
+  /** Synthesized snow crunch footstep (quiet when walking, louder when running) */
+  playSnowStep(isRunning = false) {
+    this.unlock();
+    if (!this._ctx || this._ctx.state !== 'running') return;
+    const now = this._ctx.currentTime;
+    const duration = isRunning ? 0.11 : 0.14;
+    const sampleCount = Math.floor(this._ctx.sampleRate * duration);
+    const buffer = this._ctx.createBuffer(1, sampleCount, this._ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+
+    for (let i = 0; i < sampleCount; i++) {
+      const env = Math.sin((i / sampleCount) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const noise = this._ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this._ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(isRunning ? 1350 : 920 + Math.random() * 180, now);
+    filter.Q.setValueAtTime(1.1, now);
+
+    const gain = this._ctx.createGain();
+    gain.gain.setValueAtTime(isRunning ? 0.36 : 0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this._sfxGain);
+    noise.start(now);
+    noise.stop(now + duration + 0.01);
+  }
+
+  /** Subtle cold winter wind bed for the 3D PSX forest */
+  startForestWind() {
+    this.unlock();
+    if (!this._ctx || this._windSource) return;
+
+    const sampleCount = this._ctx.sampleRate * 3;
+    const buffer = this._ctx.createBuffer(1, sampleCount, this._ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < sampleCount; i++) {
+      const white = Math.random() * 2 - 1;
+      last = (last + 0.03 * white) / 1.03;
+      data[i] = last * 3.2;
+    }
+
+    const source = this._ctx.createBufferSource();
+    source.buffer = buffer;
+    source.loop = true;
+
+    const filter = this._ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 340;
+
+    const gain = this._ctx.createGain();
+    gain.gain.value = 0.16;
+
+    source.connect(filter);
+    filter.connect(gain);
+    gain.connect(this._sfxGain);
+    source.start();
+
+    this._windSource = source;
+    this._windGain = gain;
+  }
+
+  setForestWindMuted(muted) {
+    if (!this._windGain || !this._ctx) return;
+    this._windGain.gain.setTargetAtTime(muted ? 0.0 : 0.16, this._ctx.currentTime, 0.08);
+  }
+
+  stopForestWind() {
+    if (this._windSource) {
+      try {
+        this._windSource.stop();
+      } catch {
+        // Already stopped
+      }
+      this._windSource.disconnect();
+      this._windSource = null;
+      this._windGain = null;
+    }
+  }
 }
 
 export const audioManager = new AudioManager();

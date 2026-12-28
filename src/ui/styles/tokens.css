@@ -180,3 +180,44 @@ body {
 .snow-canvas--fg {
   z-index: 5;
 }
+
+/* Smooth Fade-to-Black Transition Overlay */
+.screen-fade {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: #03050a;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s ease-in-out;
+}
+
+.screen-fade.is-active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* Subtle Pointer-Lock Hint inside 3D Forest */
+.psx-lock-hint {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 18px;
+  border-radius: 999px;
+  background: rgba(6, 10, 20, 0.72);
+  border: 1.5px solid rgba(180, 200, 230, 0.25);
+  color: rgba(235, 240, 250, 0.85);
+  font-size: 0.88rem;
+  font-weight: 500;
+  letter-spacing: 0.03em;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  z-index: 3;
+  white-space: nowrap;
+}
+
+.psx-lock-hint.is-visible {
+  opacity: 1;
+}

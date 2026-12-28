@@ -10,6 +10,7 @@ import { PauseMenu } from './ui/PauseMenu.js';
 import { Hud2D } from './ui/Hud2D.js';
 import { ExitScreen } from './ui/ExitScreen.js';
 import { start2D, pause2D, resume2D, stop2D } from './game2d/index.js';
+import { start3D, pause3D, resume3D, stop3D } from './game3d/index.js';
 
 function bootstrap() {
   const gameplayLayer = document.getElementById('gameplay-layer');
@@ -33,12 +34,33 @@ function bootstrap() {
     exitScreen,
   });
 
-  uiState.registerGameplayHooks({
-    start: () => start2D(gameplayLayer),
-    pause: () => pause2D(),
-    resume: () => resume2D(),
-    stop: () => stop2D(),
-  });
+  // Default PLAY goes straight into the Phase 3 PSX 3D Forest; ?mode=2d remains available for 2D integration testing
+  const params = new URLSearchParams(window.location.search);
+  const mode = params.get('mode') === '2d' ? '2d' : '3d';
+  uiState.setMode(mode);
+
+  if (mode === '2d') {
+    uiState.registerGameplayHooks({
+      start: () => start2D(gameplayLayer),
+      pause: () => pause2D(),
+      resume: () => resume2D(),
+      stop: () => stop2D(),
+    });
+  } else {
+    uiState.registerGameplayHooks({
+      start: () =>
+        start3D(gameplayLayer, {
+          onUnexpectedUnlock: () => {
+            if (uiState.state === 'PLAYING') {
+              uiState.pauseGame();
+            }
+          },
+        }),
+      pause: () => pause3D(),
+      resume: () => resume3D(),
+      stop: () => stop3D(),
+    });
+  }
 
   uiState.showMainMenu();
 }
