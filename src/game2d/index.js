@@ -43,27 +43,118 @@ const ASSETS = '/assets/2d/sprites/';
 const ENV = '/assets/2d/environments/';
 const PIXEL_SCALE = 1.0;
 
-// Deterministic modular pine tree layout across the 2880x1620 winter forest
-// (each tree is an individual transparent Y-sorted sprite with clean trunk collision!)
-const PINE_LAYOUT = [
-  // Dense northern treeline behind cabin
-  [180, 260, 1.15], [340, 240, 1.10], [510, 265, 1.15], [680, 235, 1.12],
-  [850, 260, 1.10], [1020, 245, 1.08], [1180, 270, 1.05], [1700, 265, 1.08],
-  [1880, 245, 1.12], [2060, 265, 1.15], [2240, 240, 1.10], [2420, 265, 1.15],
-  [2600, 245, 1.12], [2740, 270, 1.10],
-  [260, 420, 1.05], [460, 430, 1.08], [670, 415, 1.02], [890, 435, 1.04],
-  [1960, 425, 1.05], [2180, 410, 1.08], [2400, 430, 1.05], [2640, 425, 1.10],
-  // West pine grove (across the bridge)
-  [160, 620, 1.10], [340, 590, 1.00], [540, 610, 1.02], [170, 1080, 1.08],
-  [310, 1180, 1.04], [190, 1360, 1.12], [350, 1460, 1.06], [155, 840, 1.05],
-  // East pine woods (spacious clearing for logs, mitten, garland)
-  [2080, 640, 1.05], [2340, 615, 1.02], [2620, 645, 1.10], [2730, 840, 1.12],
-  [2140, 940, 1.04], [2460, 965, 1.08], [2710, 1060, 1.10], [2240, 1180, 1.06],
-  [2540, 1240, 1.08], [2720, 1340, 1.12], [2060, 1380, 1.04], [2380, 1450, 1.08],
-  // South forest trail framing (foreshadowing Day 5)
-  [1090, 1020, 1.04], [1820, 1040, 1.06], [1160, 1260, 1.08], [1760, 1280, 1.05],
-  [980, 1420, 1.10], [1280, 1480, 1.06], [1640, 1490, 1.08], [1920, 1460, 1.10],
-  [2640, 1520, 1.12], [680, 1510, 1.10],
+// Deterministic varied winter forest + dense interlocking double-row border wall
+// Mixes all 4 approved tree variants (lush pine, tall spruce, wide pine, winter oak).
+function buildForestTrees() {
+  let seed = 13379;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return seed / 4294967296;
+  };
+  const pickKind = (allowOak = true) => {
+    const r = rand();
+    if (allowOak && r < 0.14) return 'oak';
+    if (r < 0.44) return 'lush';
+    if (r < 0.74) return 'tall';
+    return 'wide';
+  };
+  const trees = [];
+  const pushTree = (x, y, baseSc = 1.04, allowOak = true) => {
+    const kind = pickKind(allowOak);
+    const sc = baseSc * (0.94 + rand() * 0.16);
+    trees.push({ x: Math.round(x), y: Math.round(y), sc, kind, flip: rand() < 0.5 });
+  };
+
+  // --- 1. DENSE DOUBLE-ROW BORDER WALL AROUND ALL 4 EDGES ---
+  // North border (back row + staggered front row; keep cabin roof cleanly framed)
+  for (let x = 20; x <= WORLD_W - 20; x += 118) {
+    pushTree(x + (rand() - 0.5) * 32, 165 + (rand() - 0.5) * 26, 1.12, false);
+  }
+  for (let x = 75; x <= WORLD_W - 60; x += 136) {
+    if (x > 1200 && x < 1680) continue; // Keep cabin facade unobstructed
+    pushTree(x + (rand() - 0.5) * 30, 258 + (rand() - 0.5) * 24, 1.06, true);
+  }
+
+  // South border (double row; skip icy creek exit x=405..725 so no tree stands in water!)
+  for (let x = 30; x <= WORLD_W - 30; x += 118) {
+    if (x > 405 && x < 725) continue;
+    pushTree(x + (rand() - 0.5) * 28, 1625 + (rand() - 0.5) * 22, 1.14, false);
+  }
+  for (let x = 85; x <= WORLD_W - 75; x += 142) {
+    if (x > 390 && x < 745) continue;
+    pushTree(x + (rand() - 0.5) * 30, 1522 + (rand() - 0.5) * 24, 1.06, true);
+  }
+
+  // West border (double row; skip icy creek entrance y=685..925!)
+  for (let y = 265; y <= WORLD_H - 120; y += 114) {
+    if (y > 685 && y < 925) continue;
+    pushTree(38 + (rand() - 0.5) * 22, y + (rand() - 0.5) * 26, 1.12, false);
+  }
+  for (let y = 330; y <= WORLD_H - 180; y += 138) {
+    if (y > 665 && y < 950) continue;
+    pushTree(118 + (rand() - 0.5) * 24, y + (rand() - 0.5) * 28, 1.05, true);
+  }
+
+  // East border (full dense double row)
+  for (let y = 265; y <= WORLD_H - 120; y += 114) {
+    pushTree(WORLD_W - 38 + (rand() - 0.5) * 22, y + (rand() - 0.5) * 26, 1.12, false);
+  }
+  for (let y = 330; y <= WORLD_H - 180; y += 138) {
+    pushTree(WORLD_W - 122 + (rand() - 0.5) * 24, y + (rand() - 0.5) * 28, 1.05, true);
+  }
+
+  // --- 2. INTERIOR WINTER GROVES (organic, varied, clear walking paths) ---
+  const interior = [
+    // Northern yard framing
+    [290, 420, 1.04], [485, 435, 1.06], [690, 415, 1.02], [900, 435, 1.03],
+    [1965, 425, 1.04], [2185, 410, 1.07], [2405, 430, 1.04], [2610, 425, 1.08],
+    // West pine grove (across the bridges)
+    [350, 585, 1.00], [545, 608, 1.02], [295, 1185, 1.03], [345, 1385, 1.06],
+    // East pine woods (spacious clearing for firewood, red mitten & garland)
+    [2085, 640, 1.04], [2350, 615, 1.02], [2585, 655, 1.06],
+    [2145, 945, 1.03], [2465, 965, 1.07], [2245, 1185, 1.05],
+    [2535, 1245, 1.06], [2065, 1375, 1.03], [2385, 1410, 1.06],
+    // South forest trail framing (foreshadowing Day 5)
+    [1085, 1020, 1.03], [1825, 1040, 1.05], [1165, 1265, 1.06], [1765, 1280, 1.04],
+    [965, 1395, 1.07], [1310, 1410, 1.04], [1635, 1415, 1.05], [1915, 1405, 1.07],
+  ];
+  for (const [x, y, sc] of interior) {
+    pushTree(x, y, sc, true);
+  }
+  return trees;
+}
+const FOREST_TREES = buildForestTrees();
+
+// Modular Y-depth-sorted winter bushes (all 4 variants, strictly clear of bridges, creek & pathways)
+const FOREST_BUSHES = [
+  // Cabin yard & fence corners
+  { x: 945, y: 655, kind: 'holly', sc: 1.05 },
+  { x: 1905, y: 660, kind: 'holly', sc: 1.08 },
+  { x: 1185, y: 745, kind: 'tuft', sc: 1.0 },
+  { x: 1695, y: 765, kind: 'juniper', sc: 1.0 },
+  { x: 1965, y: 745, kind: 'hedge', sc: 1.02 },
+  // West creek banks & western pine grove
+  { x: 245, y: 545, kind: 'juniper', sc: 1.05 },
+  { x: 445, y: 645, kind: 'holly', sc: 1.0 },
+  { x: 655, y: 665, kind: 'tuft', sc: 1.0 },
+  { x: 235, y: 1025, kind: 'hedge', sc: 1.02 },
+  { x: 240, y: 1275, kind: 'holly', sc: 1.06 },
+  { x: 385, y: 1325, kind: 'tuft', sc: 1.0 },
+  // East pine woods clearings
+  { x: 2215, y: 655, kind: 'holly', sc: 1.06 },
+  { x: 2465, y: 725, kind: 'juniper', sc: 1.04 },
+  { x: 2040, y: 865, kind: 'tuft', sc: 1.0 },
+  { x: 2345, y: 1035, kind: 'hedge', sc: 1.05 },
+  { x: 2565, y: 1095, kind: 'holly', sc: 1.02 },
+  { x: 2110, y: 1215, kind: 'juniper', sc: 1.04 },
+  { x: 2425, y: 1315, kind: 'tuft', sc: 1.0 },
+  // South forest trail edges
+  { x: 965, y: 955, kind: 'juniper', sc: 1.02 },
+  { x: 1685, y: 1125, kind: 'holly', sc: 1.04 },
+  { x: 1065, y: 1225, kind: 'hedge', sc: 1.0 },
+  { x: 1585, y: 1285, kind: 'tuft', sc: 1.0 },
+  { x: 855, y: 1325, kind: 'holly', sc: 1.05 },
+  { x: 1855, y: 1345, kind: 'juniper', sc: 1.04 },
 ];
 
 const FOOTSTEP_FILES = Array.from({ length: 9 }, (_, i) =>
@@ -278,6 +369,7 @@ function create2DSession(containerEl) {
     elapsed: 0,
     footstepTimer: 0,
     pickupTimer: 0,
+    rabbitWaveTimer: 0,
     player: { x: 1440, y: 690, dir: 'down', facing: 1, animation: 'idle', frame: 0, animTime: 0 },
     keys: new Set(),
     objects: {},
@@ -455,7 +547,7 @@ function create2DSession(containerEl) {
     // Check physical collisions at Nico's BOOTS (footY = y + 44), not his chest!
     const footY = includeLogs ? y + 44 : y;
 
-    if (x < 90 || x > WORLD_W - 90 || footY < 295 || footY > WORLD_H - 35) return true;
+    if (x < 145 || x > WORLD_W - 145 || footY < 295 || footY > WORLD_H - 115) return true;
 
     // Log cabin footprint (px x=428..532, y=138..196 -> world x=1284..1596, footY=414..592)
     if (x >= 1270 && x <= 1610 && footY > 400 && footY < 596) return true;
@@ -471,9 +563,10 @@ function create2DSession(containerEl) {
       return true;
     }
 
-    // Individual depth-sorted pine tree trunks (exact trunk base at (tx, ty)!)
-    for (const [tx, ty, sc] of PINE_LAYOUT) {
-      if (Math.abs(x - tx) < 28 * sc && Math.abs(footY - ty) < 22 * sc) {
+    // Individual depth-sorted winter tree trunks (exact trunk base at (tx, ty)!)
+    for (const tree of FOREST_TREES) {
+      const halfW = tree.kind === 'wide' ? 32 : tree.kind === 'tall' ? 23 : 27;
+      if (Math.abs(x - tree.x) < halfW * tree.sc && Math.abs(footY - tree.y) < 22 * tree.sc) {
         return true;
       }
     }
@@ -492,18 +585,14 @@ function create2DSession(containerEl) {
 
   function clearPickupPoint(candidate, occupied) {
     if (isBlocked(candidate, false)) return false;
-    if (candidate.x < 190 || candidate.x > WORLD_W - 190 || candidate.y < 480 || candidate.y > WORLD_H - 180) return false;
-    // Strict keepout around every pine tree trunk AND canopy silhouette so logs NEVER clip into trees!
-    for (const [tx, ty, sc] of PINE_LAYOUT) {
-      if (Math.hypot(candidate.x - tx, candidate.y - ty) < 135 * sc) return false;
-      if (Math.abs(candidate.x - tx) < 105 * sc && candidate.y > ty - 220 * sc && candidate.y < ty + 45) return false;
+    if (candidate.x < 240 || candidate.x > WORLD_W - 240 || candidate.y < 480 || candidate.y > WORLD_H - 220) return false;
+    // Strict keepout around every winter tree trunk AND canopy silhouette so logs NEVER clip into trees!
+    for (const tree of FOREST_TREES) {
+      if (Math.hypot(candidate.x - tree.x, candidate.y - tree.y) < 135 * tree.sc) return false;
+      if (Math.abs(candidate.x - tree.x) < 105 * tree.sc && candidate.y > tree.y - 220 * tree.sc && candidate.y < tree.y + 45) return false;
     }
-    // Keep clear of all decorative holly shrubs
-    const shrubs = [
-      [945, 666], [1905, 666], [1245, 726], [2226, 660],
-      [2430, 1035], [1695, 1245], [156, 636], [234, 1275], [2070, 1185],
-    ];
-    if (shrubs.some(([sx, sy]) => Math.hypot(candidate.x - sx, candidate.y - sy) < 82)) return false;
+    // Keep clear of all modular winter bushes
+    if (FOREST_BUSHES.some((b) => Math.hypot(candidate.x - b.x, candidate.y - b.y) < 86)) return false;
     // Keep clear of both bridges
     if (candidate.x > 330 && candidate.x < 850 && candidate.y > 1010 && candidate.y < 1220) return false;
     if (candidate.x > 210 && candidate.x < 390 && candidate.y > 660 && candidate.y < 980) return false;
@@ -664,7 +753,11 @@ function create2DSession(containerEl) {
       }
       case 'rabbit':
         if (state.minute < choreTime('rabbit')) setMessage(`The rabbit chore starts at ${clockText(choreTime('rabbit'))}.`);
-        else { state.done.rabbit = true; objects.rabbit.scale.x = -Math.abs(objects.rabbit.scale.x); setMessage('The rabbit waves back.'); }
+        else {
+          state.done.rabbit = true;
+          state.rabbitWaveTimer = 3.2;
+          setMessage('The rabbit waves back!');
+        }
         break;
       case 'soup':
         if (state.minute < choreTime('soup')) setMessage(`Soup time starts at ${clockText(choreTime('soup'))}.`);
@@ -924,8 +1017,30 @@ function create2DSession(containerEl) {
     el.fireGlow.style.top = `${fireScreen.y}px`;
     el.fireGlow.style.opacity = state.done.fire ? '1' : '0';
 
-    objects.rabbit.position.y = -(RABBIT_POS.y + Math.sin(state.ambient * 2.3) * 3);
-    objects.rabbit.rotation.z = Math.sin(state.ambient * 2.3) * 0.035;
+    // 5-frame animated winter rabbit (idle ear-twitch, occasional cozy hop, and Day 1 wave!)
+    if (objects.rabbitFrames) {
+      let rTex = objects.rabbitFrames.idle[0];
+      let hopLift = 0;
+      if (state.rabbitWaveTimer > 0) {
+        state.rabbitWaveTimer = Math.max(0, state.rabbitWaveTimer - delta);
+        rTex = Math.floor(state.ambient * 4.5) % 2 === 0 ? objects.rabbitFrames.wave[0] : objects.rabbitFrames.wave[1];
+        hopLift = Math.abs(Math.sin(state.ambient * 6.5)) * 4;
+      } else {
+        const hopPhase = state.ambient % 5.6;
+        if (hopPhase < 0.42) {
+          rTex = objects.rabbitFrames.hop;
+          hopLift = Math.sin((hopPhase / 0.42) * Math.PI) * 14;
+        } else {
+          rTex = Math.floor(state.ambient * 1.4) % 3 === 0 ? objects.rabbitFrames.idle[1] : objects.rabbitFrames.idle[0];
+        }
+      }
+      if (objects.rabbit.material.map !== rTex) {
+        objects.rabbit.material.map = rTex;
+        objects.rabbit.material.needsUpdate = true;
+      }
+      objects.rabbit.position.y = -(RABBIT_POS.y - hopLift);
+      objects.rabbit.rotation.z = 0;
+    }
     objects.snowman.position.y = -(SNOWMAN_POS.y + Math.sin(state.ambient * 1.5 + 1) * 1);
     objects.soup.scale.setScalar(1 + (state.done.soup ? Math.sin(state.ambient * 3.8) * 0.035 : 0));
 
@@ -1117,8 +1232,14 @@ function create2DSession(containerEl) {
     }
 
     const files = {
-      pineTree: 'pine_tree.png', cabin: 'cabin.png',
-      rabbit: 'rabbit.png', firewood: 'firewood.png',
+      treeLush: 'pine_lush.png', treeTall: 'pine_tall.png',
+      treeWide: 'pine_wide.png', treeOak: 'winter_oak.png',
+      bushHolly: 'bush_holly.png', bushJuniper: 'bush_juniper.png',
+      bushHedge: 'bush_hedge.png', bushTuft: 'bush_tuft.png',
+      cabin: 'cabin.png',
+      rabbitIdle0: 'rabbit_idle_0.png', rabbitIdle1: 'rabbit_idle_1.png',
+      rabbitHop: 'rabbit_hop.png', rabbitWave0: 'rabbit_wave_0.png', rabbitWave1: 'rabbit_wave_1.png',
+      firewood: 'firewood.png',
       soup: 'soup_pot.png', soupSteam: 'soup_pot_steaming.png',
       fireUnlit: 'firepit_unlit.png', fireLit1: 'firepit_lit_1.png', fireLit2: 'firepit_lit_2.png',
       bowls: 'two_bowls.png', snowman: 'snowman.png', snowPile: 'snow_pile.png', mitten: 'mitten.png',
@@ -1140,12 +1261,33 @@ function create2DSession(containerEl) {
     // 1. Place modular transparent Log Cabin (Y-depth-sorted at its porch base!)
     objects.cabin = addSprite(maps.cabin, CABIN_POS.x, CABIN_POS.y, PX, PX, 2.2, 2000 + Math.round(CABIN_POS.baseY * 2));
 
-    // 2. Place all 50+ individual transparent snow-capped Pine Trees (true Y-depth-sorted!)
-    for (const [tx, ty, sc] of PINE_LAYOUT) {
-      const treeH = (maps.pineTree.image.naturalHeight || 80) * PX * sc;
-      const centerY = ty - treeH * 0.42;
-      const tMesh = addSprite(maps.pineTree, tx, centerY, PX * sc, PX * sc, 2.3 + ty * 0.0005, 2000 + Math.round(ty * 2));
-      if (tx % 2 === 1) tMesh.scale.x *= -1;
+    // 2. Place all varied transparent winter trees + dense border wall (true Y-depth-sorted!)
+    const treeMaps = {
+      lush: maps.treeLush,
+      tall: maps.treeTall,
+      wide: maps.treeWide,
+      oak: maps.treeOak,
+    };
+    for (const tree of FOREST_TREES) {
+      const tMap = treeMaps[tree.kind] || maps.treeLush;
+      const treeH = (tMap.image.naturalHeight || 88) * PX * tree.sc;
+      const centerY = tree.y - treeH * 0.43;
+      const tMesh = addSprite(tMap, tree.x, centerY, PX * tree.sc, PX * tree.sc, 2.3 + tree.y * 0.0005, 2000 + Math.round(tree.y * 2));
+      if (tree.flip) tMesh.scale.x *= -1;
+    }
+
+    // 2b. Place modular Y-depth-sorted winter bushes (all 4 variants)
+    const bushMaps = {
+      holly: maps.bushHolly,
+      juniper: maps.bushJuniper,
+      hedge: maps.bushHedge,
+      tuft: maps.bushTuft,
+    };
+    for (const b of FOREST_BUSHES) {
+      const bMap = bushMaps[b.kind] || maps.bushHolly;
+      const bH = (bMap.image.naturalHeight || 28) * PX * b.sc;
+      const bMesh = addSprite(bMap, b.x, b.y - bH * 0.35, PX * b.sc, PX * b.sc, 2.35 + b.y * 0.0005, 2000 + Math.round(b.y * 2));
+      if (b.x % 2 === 1) bMesh.scale.x *= -1;
     }
 
     // 3. Place ALL Task-Matched Interactive Chore Stations clearly visible & matching the world!
@@ -1154,8 +1296,13 @@ function create2DSession(containerEl) {
     objects.fireUnlitTex = maps.fireUnlit;
     objects.fireLit1Tex = maps.fireLit1;
     objects.fireLit2Tex = maps.fireLit2;
+    objects.rabbitFrames = {
+      idle: [maps.rabbitIdle0, maps.rabbitIdle1],
+      hop: maps.rabbitHop,
+      wave: [maps.rabbitWave0, maps.rabbitWave1],
+    };
 
-    objects.rabbit = addSprite(maps.rabbit, RABBIT_POS.x, RABBIT_POS.y, 0.92, 0.92, 2.4, 2000 + Math.round((RABBIT_POS.y + 30) * 2));
+    objects.rabbit = addSprite(maps.rabbitIdle0, RABBIT_POS.x, RABBIT_POS.y, PX, PX, 2.4, 2000 + Math.round((RABBIT_POS.y + 30) * 2));
     objects.fireplace = addSprite(maps.fireUnlit, FIRE_POS.x, FIRE_POS.y, PX, PX, 2.4, 2000 + Math.round((FIRE_POS.y + 24) * 2));
     objects.soup = addSprite(maps.soup, SOUP_POS.x, SOUP_POS.y, PX, PX, 2.4, 2000 + Math.round((SOUP_POS.y + 24) * 2));
     objects.table = addSprite(maps.bowls, TABLE_POS.x, TABLE_POS.y, PX, PX, 2.4, 2000 + Math.round((TABLE_POS.y + 22) * 2));
