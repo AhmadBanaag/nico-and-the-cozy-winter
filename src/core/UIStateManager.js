@@ -120,6 +120,7 @@ class UIStateManager {
     this._state = UIState.MAIN_MENU;
     this._settingsReturnState = UIState.MAIN_MENU;
     this._syncVisibility();
+    audioManager.startMenuMusic();
     eventBus.emit('game:phase', { phase: 'menu' });
 
     if (comingFromGameplay) {

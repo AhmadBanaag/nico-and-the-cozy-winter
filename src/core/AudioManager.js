@@ -26,13 +26,34 @@ class AudioManager {
     this._monsterGain = null;
     this._uiGain = null;
 
-    // Preloaded decoded UI SFX buffer (user-provided sound #1, 0ms latency)
+    // Preloaded decoded UI SFX buffers (0ms latency)
     this._menuOpenRaw = null;
     this._menuOpenBuffer = null;
+    this._sleighBellRaw = null;
+    this._sleighBellBuffer = null;
     this._preloadUiSamples();
+
+    // Main Menu background music (user-provided track, looped cleanly)
+    this._menuBgm = new Audio('/assets/audio/bgm/menu_theme.mp3');
+    this._menuBgm.loop = true;
+    this._menuBgm.preload = 'auto';
+    this._menuMusicWanted = false;
+    this._menuFadeTimer = null;
+    this._applyMenuBgmVolume(settings.getAll());
+
+    // Auto-start menu music on first user gesture if browser blocked initial autoplay
+    const resumeIfWanted = () => {
+      if (this._menuMusicWanted && this._menuBgm.paused) {
+        this._applyMenuBgmVolume(settings.getAll());
+        this._menuBgm.play().catch(() => {});
+      }
+    };
+    window.addEventListener('pointerdown', resumeIfWanted, { passive: true });
+    window.addEventListener('keydown', resumeIfWanted, { passive: true });
 
     eventBus.on('settings:changed', ({ settings: s }) => {
       this._applyVolumes(s);
+      this._applyMenuBgmVolume(s);
     });
   }
 
@@ -93,18 +114,39 @@ class AudioManager {
         this._decodeUiSamples();
       })
       .catch(() => {});
+
+    fetch('/assets/audio/ui/sfx_button_bell.mp3')
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => {
+        if (!buf) return;
+        this._sleighBellRaw = buf;
+        this._decodeUiSamples();
+      })
+      .catch(() => {});
   }
 
   _decodeUiSamples() {
-    if (this._menuOpenBuffer || !this._menuOpenRaw || !this._ctx) return;
-    const copy = this._menuOpenRaw.slice(0);
-    this._ctx.decodeAudioData(
-      copy,
-      (decoded) => {
-        this._menuOpenBuffer = decoded;
-      },
-      () => {},
-    );
+    if (!this._ctx) return;
+    if (!this._menuOpenBuffer && this._menuOpenRaw) {
+      const copy = this._menuOpenRaw.slice(0);
+      this._ctx.decodeAudioData(
+        copy,
+        (decoded) => {
+          this._menuOpenBuffer = decoded;
+        },
+        () => {},
+      );
+    }
+    if (!this._sleighBellBuffer && this._sleighBellRaw) {
+      const copy = this._sleighBellRaw.slice(0);
+      this._ctx.decodeAudioData(
+        copy,
+        (decoded) => {
+          this._sleighBellBuffer = decoded;
+        },
+        () => {},
+      );
+    }
   }
 
   getContext() {
@@ -180,22 +222,69 @@ class AudioManager {
     // No-op
   }
 
-  /** Uniform button click sound (uses the user-provided sound #1) */
+  /** Button click sound: user-provided sleigh bell (2.6s smooth fade-out, no cutoff) */
   playClick() {
-    this.playMenuOpen();
+    this.unlock();
+    if (!this._ctx || this._ctx.state !== 'running') return;
+    const buf = this._sleighBellBuffer || this._menuOpenBuffer;
+    if (!buf) return;
+
+    const src = this._ctx.createBufferSource();
+    src.buffer = buf;
+    const gain = this._ctx.createGain();
+    gain.gain.value = 0.54;
+    src.connect(gain);
+    gain.connect(this._uiGain);
+    src.start(this._ctx.currentTime);
   }
 
-  /** Uniform settings confirm sound (uses the user-provided sound #1) */
+  /** Settings confirm sound: uses the same sleigh bell */
   playConfirm() {
-    this.playMenuOpen();
+    this.playClick();
+  }
+
+  _applyMenuBgmVolume(s) {
+    if (!this._menuBgm || !s) return;
+    const master = s.masterVolume ?? 0.8;
+    const music = s.musicVolume ?? 0.65;
+    this._menuBgm.volume = Math.max(0, Math.min(1, master * music * 0.62));
   }
 
   startMenuMusic() {
-    // Removed synthesized music-box melody per user request
+    this._menuMusicWanted = true;
+    if (this._menuFadeTimer) {
+      clearInterval(this._menuFadeTimer);
+      this._menuFadeTimer = null;
+    }
+    this._applyMenuBgmVolume(settings.getAll());
+    if (this._menuBgm.paused) {
+      this._menuBgm.play().catch(() => {});
+    }
   }
 
   stopMenuMusic() {
-    // No-op
+    this._menuMusicWanted = false;
+    if (this._menuFadeTimer) {
+      clearInterval(this._menuFadeTimer);
+      this._menuFadeTimer = null;
+    }
+    if (this._menuBgm.paused) return;
+
+    // Smooth 320ms fade-out into gameplay so there is zero abrupt cut
+    const startVol = this._menuBgm.volume;
+    let step = 0;
+    const steps = 10;
+    this._menuFadeTimer = window.setInterval(() => {
+      step += 1;
+      const frac = Math.max(0, 1 - step / steps);
+      this._menuBgm.volume = startVol * frac;
+      if (step >= steps) {
+        clearInterval(this._menuFadeTimer);
+        this._menuFadeTimer = null;
+        this._menuBgm.pause();
+        this._menuBgm.currentTime = 0;
+      }
+    }, 32);
   }
 }
 
