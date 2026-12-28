@@ -38,6 +38,7 @@ let onReturnToMainMenuRef = null;
 
 let lockHintEl = null;
 let introHintTimer = null;
+let endingTimeoutId = null;
 let endingAnimTimer = 0;
 let playingTrueSunrise = false;
 
@@ -153,7 +154,8 @@ function triggerDoorEnding() {
       psxRenderer.scene.add(morningAmbient);
     }
 
-    window.setTimeout(() => {
+    endingTimeoutId = window.setTimeout(() => {
+      endingTimeoutId = null;
       if (!running) return;
       endingOverlayRef?.showTrueEnding({
         onMainMenu: () => onReturnToMainMenuRef?.(),
@@ -392,6 +394,10 @@ export function stop3D() {
   if (introHintTimer) {
     window.clearTimeout(introHintTimer);
     introHintTimer = null;
+  }
+  if (endingTimeoutId) {
+    window.clearTimeout(endingTimeoutId);
+    endingTimeoutId = null;
   }
 
   if (rafId) {

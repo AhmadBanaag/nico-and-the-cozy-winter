@@ -42,6 +42,9 @@ export class StalkerAI {
 
     this._model = null;
     this._headPart = null;
+    this._headPivot = null;
+    this._armLeftPivot = null;
+    this._armRightPivot = null;
     this._loaded = false;
     this._enabled = true;
 
@@ -52,8 +55,8 @@ export class StalkerAI {
     this._cueTimer = 2.0;
     this._shownHints = new Set();
 
-    // Tree-Peek Lean pose state (smoothly leans sideways when near a pine trunk!)
-    this._leanAngle = 0;
+    // Tree-Peek Lean pose state (0 = standing/stalking, 1 = full tree-peek holding trunk)
+    this._peekBlend = 0;
     this._hunchAngle = 0;
     this._peekSide = 1;
 
@@ -73,6 +76,10 @@ export class StalkerAI {
         model.scale.setScalar(0.86);
 
         model.traverse((child) => {
+          if (child.name === 'Head_Pivot') this._headPivot = child;
+          if (child.name === 'Arm_Left_Pivot') this._armLeftPivot = child;
+          if (child.name === 'Arm_Right_Pivot') this._armRightPivot = child;
+
           if (!child.isMesh) return;
 
           if (child.name === 'Monster_Head') {
@@ -118,13 +125,16 @@ export class StalkerAI {
   reset(graceSeconds = 22.0) {
     this.mode = 'COOLDOWN';
     this._timer = graceSeconds;
-    this._leanAngle = 0;
+    this._peekBlend = 0;
     this._hunchAngle = 0;
     if (this._model) {
       this._model.scale.setScalar(0.86);
       this._model.rotation.set(0, 0, 0);
       this._model.position.set(0, 0, 0);
     }
+    this._headPivot?.rotation.set(0, 0, 0);
+    this._armLeftPivot?.rotation.set(0, 0, 0);
+    this._armRightPivot?.rotation.set(0, 0, 0);
     this.root.visible = false;
   }
 
@@ -237,13 +247,22 @@ export class StalkerAI {
       const dist = Math.hypot(awayX, awayZ) || 1;
       if (dist <= 1.75) {
         this.mode = 'CAPTURED';
-        this._audio?.playCaptureShriek();
         eventBus.emit('stalker:captured', { stage: this.stage });
         this._onCaptured?.(this.stage);
         return;
       }
       this.root.position.x += (awayX / dist) * 5.2 * dt;
       this.root.position.z += (awayZ / dist) * 5.2 * dt;
+      // Smoothly unwind any tree-peek lean/arm pose while retreating into the fog
+      if (this._model && this._peekBlend > 0.001) {
+        this._peekBlend = Math.max(0, this._peekBlend - dt * 3.5);
+        const p = this._peekBlend;
+        const s = this._peekSide;
+        this._model.rotation.set(this._hunchAngle * p, -0.32 * s * p, -0.22 * s * p);
+        this._headPivot?.rotation.set(0.04 * p, 0.28 * s * p, -0.16 * s * p);
+        this._armLeftPivot?.rotation.set(0, 0, 0);
+        this._armRightPivot?.rotation.set(0, 0, 0);
+      }
       this._timer -= dt;
       if (this._timer <= 0 || dist > 30) {
         this.root.visible = false;
@@ -271,15 +290,17 @@ export class StalkerAI {
       // Pose 2: Hunched predatory chase lean + uneven stride
       if (this._model) {
         this._hunchAngle += (0.26 - this._hunchAngle) * Math.min(1, dt * 6);
-        this._leanAngle += (0 - this._leanAngle) * Math.min(1, dt * 6);
-        this._model.rotation.x = this._hunchAngle;
-        this._model.rotation.z = Math.sin(elapsedSec * 7.5) * 0.09;
+        this._peekBlend += (0 - this._peekBlend) * Math.min(1, dt * 6);
+        this._model.rotation.set(this._hunchAngle, 0, Math.sin(elapsedSec * 7.5) * 0.09);
         this._model.position.y = Math.abs(Math.sin(elapsedSec * 7.5)) * 0.11;
+        this._headPivot?.rotation.set(-0.10, 0, Math.sin(elapsedSec * 7.5) * 0.06);
+        // Arms reach forward hungrily while chasing
+        this._armLeftPivot?.rotation.set(-0.68 + Math.sin(elapsedSec * 7.5) * 0.18, -0.10, 0.08);
+        this._armRightPivot?.rotation.set(-0.68 - Math.sin(elapsedSec * 7.5) * 0.18, 0.10, -0.08);
       }
 
       if (dist <= CAPTURE_DISTANCE) {
         this.mode = 'CAPTURED';
-        this._audio?.playCaptureShriek();
         eventBus.emit('stalker:captured', { stage: 5 });
         this._onCaptured?.(5);
       }
@@ -373,36 +394,81 @@ export class StalkerAI {
       this.root.position.z = playerPos.z - dirToPlayerZ * 26.0;
     }
 
-    // Pose 1 (Tree-Peek Lean) vs Pose 2 (Hunched Stalk):
-    // When near a pine trunk and stalking slowly/watching, lean sideways out from behind the tree!
+    // Pose 1 (Reference-Matched Tree-Peek Holding Trunk) vs Pose 2 (Hunched Stalk):
+    // When near a pine trunk and stalking slowly/watching, tuck behind the trunk so only
+    // the head, antler, scarf & outer shoulder peek out while the outer arm wraps across the bark!
     if (this._model) {
       const movingFast = Math.abs(moveSpeed) > 1.8;
-      let targetLean = 0;
+      let wantPeek = false;
       let targetHunch = movingFast ? 0.22 : 0.08;
 
       if (!movingFast && this._forest) {
         const nearbyTrees = this._forest.getNearbyColliders(
           this.root.position.x,
           this.root.position.z,
-          2.1,
+          2.2,
         );
         if (nearbyTrees.length > 0) {
           const tree = nearbyTrees[0];
-          // Lean away from the trunk side so the Stalker peeks out from behind the bark
           const sideDot = (this.root.position.x - tree.x) * perpX + (this.root.position.z - tree.z) * perpZ;
           this._peekSide = sideDot >= 0 ? 1 : -1;
-          targetLean = this._peekSide * 0.44 + Math.sin(elapsedSec * 1.8) * 0.04;
-          targetHunch = 0.12;
+          wantPeek = true;
+          targetHunch = 0.06;
+
+          // Gently tuck behind the pine trunk relative to the player so body & inner arm hide behind bark
+          const behindX = tree.x - dirToPlayerX * 0.62 + perpX * (this._peekSide * 0.08);
+          const behindZ = tree.z - dirToPlayerZ * 0.62 + perpZ * (this._peekSide * 0.08);
+          const tuckRate = Math.min(1, dt * 2.5);
+          this.root.position.x += (behindX - this.root.position.x) * tuckRate;
+          this.root.position.z += (behindZ - this.root.position.z) * tuckRate;
         }
       }
 
       const blend = Math.min(1, dt * 5.0);
-      this._leanAngle += (targetLean - this._leanAngle) * blend;
+      this._peekBlend += ((wantPeek ? 1 : 0) - this._peekBlend) * blend;
       this._hunchAngle += (targetHunch - this._hunchAngle) * blend;
 
-      this._model.rotation.x = this._hunchAngle;
-      this._model.rotation.z = this._leanAngle + (movingFast ? Math.sin(elapsedSec * 6.5) * 0.07 : Math.sin(elapsedSec * 1.4) * 0.025);
+      const p = this._peekBlend;
+      const s = this._peekSide; // +1 = peeking right, -1 = peeking left
+      const idleSway = movingFast ? Math.sin(elapsedSec * 6.5) * 0.07 : Math.sin(elapsedSec * 1.4) * 0.02;
+
+      // Torso turns subtly toward the tree & leans head/outer shoulder past the bark
+      this._model.rotation.set(
+        this._hunchAngle,
+        -0.32 * s * p,
+        -0.22 * s * p + idleSway * (1 - p * 0.7),
+      );
       this._model.position.y = movingFast ? Math.abs(Math.sin(elapsedSec * 6.5)) * 0.08 : 0;
+
+      // Head turns back toward player & cocks sideways staring out from the bark edge
+      if (this._headPivot) {
+        this._headPivot.rotation.set(
+          0.04 * p,
+          0.28 * s * p,
+          -0.16 * s * p,
+        );
+      }
+
+      // Outer arm wraps across the front bark (back of hand facing player, fingers pressed into bark);
+      // inner arm stays tucked completely behind the tree trunk!
+      const outerArm = s > 0 ? this._armRightPivot : this._armLeftPivot;
+      const innerArm = s > 0 ? this._armLeftPivot : this._armRightPivot;
+      const walkSwing = movingFast ? Math.sin(elapsedSec * 6.5) * 0.22 : 0;
+
+      if (outerArm) {
+        outerArm.rotation.set(
+          -1.00 * p + walkSwing * (1 - p),
+          -0.26 * s * p,
+          1.40 * s * p,
+        );
+      }
+      if (innerArm) {
+        innerArm.rotation.set(
+          0.12 * p - walkSwing * (1 - p),
+          0,
+          0.15 * s * p,
+        );
+      }
     }
 
     // Periodic spatial 3D stage sound cue
@@ -420,7 +486,6 @@ export class StalkerAI {
     );
     if (newDist <= CAPTURE_DISTANCE) {
       this.mode = 'CAPTURED';
-      this._audio?.playCaptureShriek();
       eventBus.emit('stalker:captured', { stage: this.stage });
       this._onCaptured?.(this.stage);
     }

@@ -30,6 +30,8 @@ export class FinalChase {
     this._loopTriggered = false;
     this._nearDoor = false;
     this.inDeepSnow = false;
+    this._corridorPerpX = 1;
+    this._corridorPerpZ = 0;
 
     this._root = new THREE.Group();
     this._root.visible = false;
@@ -225,6 +227,8 @@ export class FinalChase {
     // Place shifting pines, snow drifts, and giant memory obstacles along the run corridor
     const perpX = -dir.z;
     const perpZ = dir.x;
+    this._corridorPerpX = perpX;
+    this._corridorPerpZ = perpZ;
 
     this._slidingTrees.forEach((st, i) => {
       const d = 10 + i * 7.5;
@@ -271,10 +275,11 @@ export class FinalChase {
       playerPos.z - this._doorGroup.position.z,
     );
 
-    // Beat 1: Pines slide subtly inward to narrow the chase path
+    // Beat 1: Pines slide subtly inward perpendicular to the chase corridor
     for (const st of this._slidingTrees) {
       const squeeze = Math.sin(elapsedSec * 1.4) * 0.4;
-      st.mesh.position.x += -st.side * squeeze * dt;
+      st.mesh.position.x += this._corridorPerpX * -st.side * squeeze * dt;
+      st.mesh.position.z += this._corridorPerpZ * -st.side * squeeze * dt;
     }
 
     // Beat 2: Deep snow drifts slow Nico if stepped into
@@ -325,6 +330,8 @@ export class FinalChase {
     this._loopTriggered = false;
     this._nearDoor = false;
     this.inDeepSnow = false;
+    this._corridorPerpX = 1;
+    this._corridorPerpZ = 0;
     this._root.visible = false;
     this._audio?.stopBlizzardRoar();
     eventBus.emit('hud3d:prompt', { visible: false });
