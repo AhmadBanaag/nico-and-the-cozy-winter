@@ -288,14 +288,20 @@ export class AmbientAudio {
     }
   }
 
-  /** Roaring Stage 5 blizzard layer (keeps monster footsteps & breathing clear in the mix) */
+  /**
+   * Roaring Stage 5 blizzard layer + driving dark horror chase score
+   * (pulsing sub-bass ostinato + minor dissonant swells routed cleanly
+   * through `ambient` & `music` buses with zero leaked AudioNodes).
+   */
   startBlizzardRoar() {
     if (this._blizzardSrc) return;
     const ctx = audioManager.getContext();
     const ambBus = audioManager.getBus('ambient');
+    const musicBus = audioManager.getBus('music');
     if (!ctx || !ambBus) return;
 
     this._blizzardActive = true;
+    const now = ctx.currentTime;
     const buf = this._createSeamlessStereoNoise(ctx, 6);
     const src = ctx.createBufferSource();
     src.buffer = buf;
@@ -307,16 +313,100 @@ export class AmbientAudio {
     filter.Q.value = 0.75;
 
     const gain = ctx.createGain();
-    gain.gain.setValueAtTime(0.001, ctx.currentTime);
-    gain.gain.linearRampToValueAtTime(0.32, ctx.currentTime + 1.4);
+    gain.gain.setValueAtTime(0.001, now);
+    gain.gain.linearRampToValueAtTime(0.36, now + 1.4);
 
     src.connect(filter);
     filter.connect(gain);
     gain.connect(ambBus);
-    src.start();
+    src.start(now);
 
     this._blizzardSrc = src;
     this._blizzardGain = gain;
+
+    // --- Driving Dark Blizzard Chase Music (sub-bass ostinato + tense minor swell) ---
+    if (musicBus && !this._chaseMusicNodes) {
+      const subOsc = ctx.createOscillator();
+      const droneOsc = ctx.createOscillator();
+      const pulseLfo = ctx.createOscillator();
+      const pulseLfoGain = ctx.createGain();
+      const pulseGain = ctx.createGain();
+      const scoreFilter = ctx.createBiquadFilter();
+      const masterScoreGain = ctx.createGain();
+
+      // D1 / Eb1 unsettling minor-second dread
+      subOsc.type = 'sawtooth';
+      subOsc.frequency.value = 36.71;
+      droneOsc.type = 'triangle';
+      droneOsc.frequency.value = 77.78; // D#2 / Eb2 minor second tension
+
+      scoreFilter.type = 'lowpass';
+      scoreFilter.frequency.value = 165;
+      scoreFilter.Q.value = 2.4;
+
+      // Driving ~138 BPM rhythmic pulse LFO
+      pulseLfo.type = 'sine';
+      pulseLfo.frequency.value = 2.3;
+      pulseLfoGain.gain.value = 0.42;
+      pulseGain.gain.value = 0.58;
+      pulseLfo.connect(pulseLfoGain);
+      pulseLfoGain.connect(pulseGain.gain);
+
+      masterScoreGain.gain.setValueAtTime(0.001, now);
+      masterScoreGain.gain.linearRampToValueAtTime(0.55, now + 1.8);
+
+      subOsc.connect(scoreFilter);
+      droneOsc.connect(scoreFilter);
+      scoreFilter.connect(pulseGain);
+      pulseGain.connect(masterScoreGain);
+      masterScoreGain.connect(musicBus);
+
+      subOsc.start(now);
+      droneOsc.start(now);
+      pulseLfo.start(now);
+
+      this._chaseMusicNodes = { subOsc, droneOsc, pulseLfo, scoreFilter, masterScoreGain };
+    }
+  }
+
+  /** Deep reality-warping groan played when the cabin stretches away */
+  playCabinStretchGroan() {
+    const ctx = audioManager.getContext();
+    const monBus = audioManager.getBus('monster');
+    if (!ctx || !monBus || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime;
+    const osc1 = ctx.createOscillator();
+    const osc2 = ctx.createOscillator();
+    const lp = ctx.createBiquadFilter();
+    const g = ctx.createGain();
+
+    osc1.type = 'sawtooth';
+    osc1.frequency.setValueAtTime(84, now);
+    osc1.frequency.exponentialRampToValueAtTime(34, now + 1.75);
+
+    osc2.type = 'triangle';
+    osc2.frequency.setValueAtTime(88.5, now);
+    osc2.frequency.exponentialRampToValueAtTime(31, now + 1.85);
+
+    lp.type = 'lowpass';
+    lp.frequency.setValueAtTime(360, now);
+    lp.frequency.exponentialRampToValueAtTime(95, now + 1.8);
+    lp.Q.value = 3.5;
+
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.46, now + 0.14);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 1.9);
+
+    osc1.connect(lp);
+    osc2.connect(lp);
+    lp.connect(g);
+    g.connect(monBus);
+
+    osc1.start(now);
+    osc2.start(now);
+    osc1.stop(now + 1.95);
+    osc2.stop(now + 1.95);
   }
 
   stopBlizzardRoar() {
@@ -330,6 +420,19 @@ export class AmbientAudio {
       this._blizzardSrc.disconnect();
       this._blizzardSrc = null;
       this._blizzardGain = null;
+    }
+    if (this._chaseMusicNodes) {
+      const { subOsc, droneOsc, pulseLfo, masterScoreGain } = this._chaseMusicNodes;
+      [subOsc, droneOsc, pulseLfo].forEach((osc) => {
+        try {
+          osc.stop();
+        } catch {
+          // Already stopped
+        }
+        osc.disconnect();
+      });
+      masterScoreGain.disconnect();
+      this._chaseMusicNodes = null;
     }
   }
 

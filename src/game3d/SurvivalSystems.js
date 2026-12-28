@@ -30,9 +30,11 @@ export class SurvivalSystems {
     // Warmth & Hold [H] Hand-Warming state
     this.warmth = 1.0;
     this.isWarmingHands = false;
+    this._wasWarmingLightOff = false;
     this.handRaise = 0.0; // 0..1 smooth animation blend
     this._breathTimer = 3.0;
     this._rubSfxTimer = 0.0;
+    this._wasWarmingLightOff = false;
     this._lastWarmthEmit = 1.0;
     this._lastWarmingEmit = false;
 
@@ -134,8 +136,10 @@ export class SurvivalSystems {
   }
 
   getState() {
+    const lightActuallyOn =
+      this.flashlightOn && !this.flashlightForcedOff && !this.isWarmingHands && this.handRaise < 0.25;
     return {
-      flashlightOn: this.flashlightOn && !this.flashlightForcedOff,
+      flashlightOn: lightActuallyOn,
       battery: this.battery,
       isCranking: this.isCranking,
       crankRaise: this.crankRaise,
@@ -275,11 +279,24 @@ export class SurvivalSystems {
       }
     }
 
-    const lightIsActive = this.flashlightOn && !this.flashlightForcedOff;
+    // Auto-click flashlight OFF when starting to rub hands, and back ON when releasing [H]
+    const warmingSuppressesLight = this.isWarmingHands && this.flashlightOn && !this.flashlightForcedOff;
+    if (warmingSuppressesLight && !this._wasWarmingLightOff) {
+      this._wasWarmingLightOff = true;
+      this._audio?.playFlashlightClick(false);
+    } else if (!this.isWarmingHands && this._wasWarmingLightOff) {
+      this._wasWarmingLightOff = false;
+      if (this.flashlightOn && !this.flashlightForcedOff) {
+        this._audio?.playFlashlightClick(true);
+      }
+    }
+
+    const lightIsActive =
+      this.flashlightOn && !this.flashlightForcedOff && !this.isWarmingHands && this.handRaise < 0.25;
     let beamFactor = 0;
     if (this._psx?.flashlight) {
       if (lightIsActive) {
-        beamFactor = 1.0 - this.handRaise * 0.42;
+        beamFactor = 1.0;
         if (this.battery < 0.38) {
           const lowRatio = Math.max(0, (this.battery - 0.18) / 0.20);
           const flicker =
@@ -363,6 +380,7 @@ export class SurvivalSystems {
     this._dimHintShown = false;
     this.warmth = 1.0;
     this.isWarmingHands = false;
+    this._wasWarmingLightOff = false;
     this.handRaise = 0.0;
     this._chillyHintShown = false;
     this._freezingHintShown = false;

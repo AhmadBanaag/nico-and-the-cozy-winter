@@ -188,6 +188,10 @@ export class HorrorAudio {
     this.ambient.startBlizzardRoar();
   }
 
+  playCabinStretchGroan() {
+    this.ambient.playCabinStretchGroan();
+  }
+
   stopBlizzardRoar() {
     this.ambient.stopBlizzardRoar();
   }

@@ -19,9 +19,9 @@ import { eventBus } from '../core/EventBus.js';
  */
 
 const STAGE_HINTS = {
-  1: 'Something is moving in the pines. Keep looking at it and back away.',
-  2: "It can't see. Walk slowly, or stand still.",
-  3: "It's drawn to light. Turn off the flashlight [F].",
+  1: "Don't look away... it moves closer when you aren't watching.",
+  2: 'It appears when you move... freeze when you see it.',
+  3: 'Keep your light on... it hunts in the dark. Hold [R] to crank.',
 };
 
 // Distance-based encounter windows along normalized cabinDistance (1.0 = start -> 0.0 = cabin)
@@ -76,6 +76,14 @@ export class StalkerAI {
     this._heartbeatTimer = 0.5;
     this._sightingTriggered = false;
     this._sightingCooldown = 0;
+
+    // Stage 1 (Teleport when unseen) & Stage 2 (Movement-triggered random ambush) state
+    this._unseenTimer = 0;
+    this._teleportCooldown = 0;
+    this._ambushVisible = false;
+    this._ambushCooldown = 2.2;
+    this._stillSafeTimer = 0;
+    this._darkEmerged = false;
 
     // Mimic Stage 4 lure position
     this._mimicLurePos = new THREE.Vector3();
@@ -152,6 +160,12 @@ export class StalkerAI {
     this._sightingTriggered = false;
     this._sightingCooldown = 0;
     this._heartbeatTimer = 0.5;
+    this._unseenTimer = 0;
+    this._teleportCooldown = 0;
+    this._ambushVisible = false;
+    this._ambushCooldown = 2.2;
+    this._stillSafeTimer = 0;
+    this._darkEmerged = false;
     if (this._model) {
       this._model.scale.setScalar(0.86);
       this._model.rotation.set(0, 0, 0);
@@ -202,26 +216,30 @@ export class StalkerAI {
   /** Spawns the Stalker at an unsettling distance in the fog around the player */
   _spawnForEncounter(playerPos, forwardDir, stage) {
     this.stage = Math.min(MAX_STALK_STAGE, Math.max(1, stage));
+    this._unseenTimer = 0;
+    this._teleportCooldown = 1.6;
+    this._ambushVisible = false;
+    this._ambushCooldown = 1.8 + Math.random() * 1.8;
+    this._stillSafeTimer = 0;
+    this._darkEmerged = false;
 
-    // Stage 1 spawns slightly ahead/off-angle so the player spots it in the flashlight;
-    // later stages spawn at trickier flanking angles.
     const baseAngle = Math.atan2(forwardDir.x, forwardDir.z);
     const spread =
       this.stage === 1
-        ? (Math.random() - 0.5) * 0.9
-        : (Math.random() < 0.5 ? -1 : 1) * (0.85 + Math.random() * 1.4);
+        ? (Math.random() - 0.5) * 0.85
+        : (Math.random() < 0.5 ? -1 : 1) * (0.85 + Math.random() * 1.3);
     const angle = baseAngle + spread;
-    const dist = this.stage === 1 ? 19.0 : 17.5 - this.stage * 1.2;
+    const dist = this.stage === 1 ? 18.0 : 16.5;
 
     this.root.position.set(
       playerPos.x + Math.sin(angle) * dist,
       0,
       playerPos.z + Math.cos(angle) * dist,
     );
-    this.root.visible = true;
+    // Stage 2 starts hidden in the fog and ambushes at random times when the player moves
+    this.root.visible = this.stage !== 2;
     this._sightingTriggered = false;
 
-    // Mimic voice origin slightly offset in the fog
     this._mimicLurePos.copy(this.root.position);
     this._mimicLurePos.y = 1.7;
 
@@ -239,6 +257,45 @@ export class StalkerAI {
     this._cueTimer = 4.2;
 
     eventBus.emit('stalker:encounterStarted', { stage: this.stage });
+  }
+
+  /**
+   * Teleports the Stalker to a random angle around the player at targetDist
+   * (snapping behind a nearby pine trunk when available for Tree-Peek dread).
+   */
+  _teleportNearPlayer(playerPos, forwardDir, targetDist, preferFrontArc = false) {
+    const baseAngle = Math.atan2(forwardDir.x, forwardDir.z);
+    const offset = preferFrontArc
+      ? (Math.random() - 0.5) * 1.5
+      : (Math.random() < 0.5 ? -1 : 1) * (0.7 + Math.random() * 2.1);
+    const angle = baseAngle + offset;
+    const safeDist = Math.max(4.6, targetDist);
+
+    let tx = playerPos.x + Math.sin(angle) * safeDist;
+    let tz = playerPos.z + Math.cos(angle) * safeDist;
+
+    // Snap behind a nearby pine trunk if one exists near the target spot (great Tree-Peek scares!)
+    if (this._forest) {
+      const trees = this._forest.getNearbyColliders(tx, tz, 3.2);
+      if (trees.length > 0) {
+        const tree = trees[0];
+        const dx = tree.x - playerPos.x;
+        const dz = tree.z - playerPos.z;
+        const d = Math.hypot(dx, dz) || 1;
+        if (d >= 4.4) {
+          tx = tree.x + (dx / d) * 0.65;
+          tz = tree.z + (dz / d) * 0.65;
+        }
+      }
+    }
+
+    this.root.position.set(tx, 0, tz);
+    this.root.rotation.y = Math.atan2(playerPos.x - tx, playerPos.z - tz);
+    this.root.visible = true;
+    if (safeDist < 12.0) {
+      this._sightingTriggered = false;
+    }
+    this._audio?.playBarkScrape(this.root.position, playerPos);
   }
 
   update(dt, playerState, forwardDir, survivalState, elapsedSec) {
@@ -333,13 +390,11 @@ export class StalkerAI {
         this._audio?.playProximityBreath(this.root.position, playerPos, 0.5 + closeness * 0.5);
       }
 
-      // Pounding proximity heartbeat during Stage 5 chase
-      if (dist < 18) {
-        this._heartbeatTimer -= dt;
-        if (this._heartbeatTimer <= 0) {
-          this._heartbeatTimer = Math.max(0.38, 0.78 - closeness * 0.38);
-          this._audio?.playHeartbeat(0.45 + closeness * 0.55);
-        }
+      // Pounding, escalating proximity heartbeat during Stage 5 Final Chase
+      this._heartbeatTimer -= dt;
+      if (this._heartbeatTimer <= 0) {
+        this._heartbeatTimer = Math.max(0.32, 0.70 - closeness * 0.36);
+        this._audio?.playHeartbeat(Math.min(1.0, 0.62 + closeness * 0.38));
       }
 
       // Pose 2: Hunched predatory chase lean + uneven stride
@@ -393,45 +448,102 @@ export class StalkerAI {
     const isInPlayerView = viewDot > 0.56 && dist < 27.0;
 
     // First-sighting thrill: fire eerie riser + deep sub-drop the moment player spots the Stalker!
-    const visiblyLit = survivalState.flashlightOn || dist < 9.0;
+    const visiblyLit = this.root.visible && (survivalState.flashlightOn || dist < 9.0);
     if (isInPlayerView && visiblyLit && !this._sightingTriggered && this._sightingCooldown <= 0) {
       this._sightingTriggered = true;
-      this._sightingCooldown = 25.0;
+      this._sightingCooldown = 14.0;
       this._audio?.playSightingSubDrop();
     }
 
-    // Compute movement speed based on current GDD Stage + mixed rules
+    // Compute movement & teleport/ambush behavior based on reworked 3 Stages
     let moveSpeed = 0;
     let circleSpeed = 0;
+    if (this._teleportCooldown > 0) this._teleportCooldown -= dt;
 
     if (this.stage === 1) {
-      // Stage 1 — The Shape: Creeps closer when unseen; freezes when watched
+      // Stage 1 — The Shape (Unseen Teleporting Stalker):
+      // Freezes solid when watched. Turning away risks it teleporting closer to random spots around you!
       if (!isInPlayerView) {
-        moveSpeed = 3.1;
+        this._unseenTimer += dt;
+        if (this._unseenTimer >= 1.25 && this._teleportCooldown <= 0 && dist > 5.4) {
+          this._unseenTimer = 0;
+          this._teleportCooldown = 2.6 + Math.random() * 1.8;
+          const nextDist = Math.max(4.8, dist - (4.2 + Math.random() * 2.8));
+          this._teleportNearPlayer(playerPos, forwardDir, nextDist, false);
+        } else if (dist <= 5.4 && this._unseenTimer >= 0.75) {
+          // Staying turned away while it's right behind you is deadly
+          moveSpeed = 3.85;
+        } else {
+          moveSpeed = 1.65;
+        }
+      } else {
+        this._unseenTimer = 0;
+        moveSpeed = 0;
       }
     } else if (this.stage === 2) {
-      // Stage 2 — The Listener: Blind, hunts by sound (running, brisk movement, or noisy dynamo cranking)
+      // Stage 2 — The Listener (Movement-Triggered Random Appearances):
+      // Lurks hidden in the fog and suddenly appears at random times while the player moves!
+      const makingNoise = playerState.isMoving || survivalState.isCranking;
+      if (!this._ambushVisible) {
+        this.root.visible = false;
+        if (makingNoise) {
+          const rate = playerState.isRunning ? 2.4 : survivalState.isCranking ? 1.55 : 1.0;
+          this._ambushCooldown -= dt * rate;
+          if (this._ambushCooldown <= 0) {
+            this._ambushVisible = true;
+            this._stillSafeTimer = 0;
+            const spawnDist = playerState.isRunning ? 7.5 + Math.random() * 2.5 : 9.5 + Math.random() * 3.5;
+            this._teleportNearPlayer(playerPos, forwardDir, spawnDist, true);
+            this._audio?.playProximityBreath(this.root.position, playerPos, 0.85);
+          }
+        }
+        return; // Hidden — skip movement, footsteps & capture until it ambushes!
+      }
+
+      // Currently visible after ambushing: moving lets it rush you; freezing makes it fade back into fog!
       if (playerState.isRunning) {
-        moveSpeed = 4.7;
-      } else if (survivalState.isCranking) {
-        moveSpeed = 2.15;
-      } else if (playerState.movementSpeed > 1.8) {
-        moveSpeed = 1.65;
-      } else if (playerState.isMoving) {
-        circleSpeed = 1.1; // Slowly stalks perimeter while player walks quietly
+        moveSpeed = 4.9;
+        this._stillSafeTimer = 0;
+      } else if (makingNoise) {
+        moveSpeed = 3.1;
+        this._stillSafeTimer = 0;
       } else {
-        circleSpeed = 0.75; // Player is standing still — safe
+        moveSpeed = 0;
+        this._stillSafeTimer += dt;
+        if (this._stillSafeTimer >= 2.4) {
+          // Player froze long enough — fades back into the dark forest
+          this._ambushVisible = false;
+          this.root.visible = false;
+          this._ambushCooldown = 3.2 + Math.random() * 3.4;
+          this._audio?.setChaseIntensity(0);
+          return;
+        }
       }
     } else {
-      // Stage 3 — The Seeker: Drawn to flashlight beam (+ mixed rule: loud running)
-      if (survivalState.flashlightOn) {
-        moveSpeed = 3.85;
-      } else if (playerState.isRunning) {
-        moveSpeed = 2.4;
+      // Stage 3 — The Dark Hunter (Chases You When Your Light Is OFF!):
+      // Turning off [F] OR rubbing hands [H] plunges you into darkness and unleashes the Stalker!
+      if (!survivalState.flashlightOn) {
+        // Light is OFF -> emerge from the darkness and chase aggressively!
+        if (!this._darkEmerged && dist > 15.0) {
+          this._darkEmerged = true;
+          this._teleportNearPlayer(playerPos, forwardDir, 10.5 + Math.random() * 3.0, true);
+          this._audio?.playProximityBreath(this.root.position, playerPos, 0.9);
+        }
+        moveSpeed = 4.55;
       } else {
-        // Flashlight is OFF — loses track and drifts cautiously around
-        moveSpeed = dist < 10 ? -0.6 : 0.0;
-        circleSpeed = 1.3;
+        this._darkEmerged = false;
+        // Flashlight is ON -> bright beam holds it at bay; very dim battery lets it creep closer
+        const bright = (survivalState.battery ?? 1.0) > 0.35;
+        if (bright && isInPlayerView) {
+          moveSpeed = dist < 13 ? -1.1 : 0.0;
+          circleSpeed = 1.25;
+        } else if (bright) {
+          moveSpeed = 0.65;
+          circleSpeed = 1.4;
+        } else {
+          // Dim battery (<35%) -> creeps steadily closer until you crank [R]!
+          moveSpeed = 2.25;
+        }
       }
     }
 

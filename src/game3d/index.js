@@ -371,6 +371,9 @@ export function pause3D() {
   collectibles?.setEnabled(false);
   stalker?.setEnabled(false);
   horrorAudio?.setPaused(true);
+  if (finalChase?.active) {
+    horrorAudio?.stopBlizzardRoar();
+  }
   updateLockHint();
 }
 
@@ -384,6 +387,9 @@ export function resume3D() {
   collectibles?.setEnabled(true);
   stalker?.setEnabled(true);
   horrorAudio?.setPaused(false);
+  if (finalChase?.active) {
+    horrorAudio?.startBlizzardRoar();
+  }
   updateLockHint();
 }
 

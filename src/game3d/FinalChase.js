@@ -5,20 +5,25 @@ import { audioManager } from '../core/AudioManager.js';
 /**
  * Stage 5 Final Chase — The Hollow Winter (GDD Pages 4 & 6).
  *
- * Triggers when Nico nears the locked-in cabin. Spawns the glowing cabin window
- * beacon through the black fog and executes all 6 scripted GDD chase beats:
- *  1. Trees shift (pines slide sideways to close paths)
- *  2. Snow rises (deep drifts slow Nico unless avoided)
- *  3. The forest loops (cabin suddenly glows behind Nico)
- *  4. Memories intrude (giant sled & table with two bowls block the way)
- *  5. The light dies (flashlight fails; only cabin window guides Nico)
- *  6. Wren's standalone door in the snow ([E] Open Wren's door -> Ending)
+ * Overhauled climax:
+ *  - Wren's wooden door mounted FLUSH onto the front facade of the cabin
+ *    alongside the warm glowing window (zero floating standalone door).
+ *  - Surreal stretching / receding cabin & golden glow animation as Nico runs
+ *    toward it, paired with a clamped camera FOV dolly-zoom vertigo pull and
+ *    deep reality-warp groan.
+ *  - Shifting pines, slowing deep snow drifts, looping forest, giant memories,
+ *    flashlight dying, urgent 8-bit dialogue lines, blizzard chase score, and
+ *    escalating pounding heartbeat.
  */
+
+const BASE_FOV = 68;
+const MAX_STRETCH_FOV = 82;
 
 export class FinalChase {
   constructor(psxRenderer, survival, stalker, horrorAudio, { onDoorOpened } = {}) {
     this._psx = psxRenderer;
     this._scene = psxRenderer.scene;
+    this._camera = psxRenderer.camera;
     this._survival = survival;
     this._stalker = stalker;
     this._audio = horrorAudio;
@@ -26,12 +31,16 @@ export class FinalChase {
 
     this.active = false;
     this.completed = false;
-    this._beat = 0;
+    this._stretchTriggered = false;
+    this._stretchProgress = 0; // 0..1 surreal elongation while receding
     this._loopTriggered = false;
+    this._nearDoorPromptShown = false;
     this._nearDoor = false;
     this.inDeepSnow = false;
     this._corridorPerpX = 1;
     this._corridorPerpZ = 0;
+    this._baseCabinPos = new THREE.Vector3();
+    this._corridorDir = new THREE.Vector2(0, -1);
 
     this._root = new THREE.Group();
     this._root.visible = false;
@@ -44,7 +53,11 @@ export class FinalChase {
     this._memoryProps = [];
 
     this._cabinGroup = null;
-    this._doorGroup = null;
+    this._winLight = null;
+    this._doorLight = null;
+    this._glowHaloMesh = null;
+    this._winMesh = null;
+    this._doorWorldPos = new THREE.Vector3();
 
     this._buildAssets();
 
@@ -63,12 +76,26 @@ export class FinalChase {
 
     this._materials.push(woodDark, woodMid, snowMat, trunkMat, pineMat, bowlMat, windowGlowMat);
 
-    // --- 1. Glowing Cabin & Warm Window Beacon ---
+    // --- 1. Glowing Cabin with Flush-Mounted Door & Warm Window Beacon ---
     this._cabinGroup = new THREE.Group();
     const cabinBodyGeo = new THREE.BoxGeometry(7.2, 4.2, 5.6);
     const roofGeo = new THREE.ConeGeometry(5.8, 2.8, 4);
     const winGeo = new THREE.PlaneGeometry(1.5, 1.4);
-    this._geometries.push(cabinBodyGeo, roofGeo, winGeo);
+    const haloGeo = new THREE.PlaneGeometry(4.6, 3.8);
+    const frameGeo = new THREE.BoxGeometry(1.52, 2.58, 0.22);
+    const panelGeo = new THREE.BoxGeometry(1.20, 2.30, 0.14);
+    const knobGeo = new THREE.SphereGeometry(0.065, 6, 6);
+    const crackGlowGeo = new THREE.PlaneGeometry(1.26, 0.14);
+    this._geometries.push(cabinBodyGeo, roofGeo, winGeo, haloGeo, frameGeo, panelGeo, knobGeo, crackGlowGeo);
+
+    const haloMat = new THREE.MeshBasicMaterial({
+      color: 0xffc864,
+      transparent: true,
+      opacity: 0.22,
+      fog: false,
+      depthWrite: false,
+    });
+    this._materials.push(haloMat);
 
     const cabinBody = new THREE.Mesh(cabinBodyGeo, woodDark);
     cabinBody.position.y = 2.1;
@@ -76,34 +103,48 @@ export class FinalChase {
     roof.position.y = 5.4;
     roof.rotation.y = Math.PI * 0.25;
 
+    // Warm glowing cabin window mounted beside the door on the front facade (z = +2.80)
     const winMesh = new THREE.Mesh(winGeo, windowGlowMat);
-    winMesh.position.set(0, 2.2, 2.84);
+    winMesh.position.set(1.65, 2.25, 2.84);
+    this._winMesh = winMesh;
 
-    // Warm beacon glow visible through the pitch-black forest
-    const winLight = new THREE.PointLight(0xffb85c, 42, 30, 1.2);
-    winLight.position.set(0, 2.4, 4.2);
+    // Soft additive-feel glowing flare halo stretching with the window light
+    const glowHalo = new THREE.Mesh(haloGeo, haloMat);
+    glowHalo.position.set(0.8, 2.0, 2.92);
+    this._glowHaloMesh = glowHalo;
 
-    this._cabinGroup.add(cabinBody, roof, winMesh, winLight);
+    // Wren's wooden door mounted FLUSH onto the front wall of the cabin (z = +2.80)
+    const doorFrame = new THREE.Mesh(frameGeo, woodDark);
+    doorFrame.position.set(-0.65, 1.29, 2.80);
+    const doorPanel = new THREE.Mesh(panelGeo, woodMid);
+    doorPanel.position.set(-0.65, 1.22, 2.87);
+    const doorKnob = new THREE.Mesh(knobGeo, windowGlowMat);
+    doorKnob.position.set(-0.22, 1.15, 2.97);
+    // Warm golden light spilling under the door threshold
+    const crackGlow = new THREE.Mesh(crackGlowGeo, windowGlowMat);
+    crackGlow.position.set(-0.65, 0.08, 2.95);
+
+    // Warm beacon lights casting golden light across the snow & surrounding pines
+    const winLight = new THREE.PointLight(0xffb85c, 48, 34, 1.15);
+    winLight.position.set(1.4, 2.4, 4.4);
+    const doorLight = new THREE.PointLight(0xffca7a, 22, 16, 1.25);
+    doorLight.position.set(-0.65, 1.75, 4.1);
+    this._winLight = winLight;
+    this._doorLight = doorLight;
+
+    this._cabinGroup.add(
+      cabinBody,
+      roof,
+      winMesh,
+      glowHalo,
+      doorFrame,
+      doorPanel,
+      doorKnob,
+      crackGlow,
+      winLight,
+      doorLight,
+    );
     this._root.add(this._cabinGroup);
-
-    // --- 2. Beat 6: Wren's Standalone Wooden Door in the Snow ---
-    this._doorGroup = new THREE.Group();
-    const frameGeo = new THREE.BoxGeometry(1.5, 2.55, 0.24);
-    const panelGeo = new THREE.BoxGeometry(1.18, 2.28, 0.14);
-    const knobGeo = new THREE.SphereGeometry(0.06, 6, 6);
-    this._geometries.push(frameGeo, panelGeo, knobGeo);
-
-    const frame = new THREE.Mesh(frameGeo, woodDark);
-    frame.position.y = 1.28;
-    const panel = new THREE.Mesh(panelGeo, woodMid);
-    panel.position.set(0, 1.22, 0.06);
-    const knob = new THREE.Mesh(knobGeo, windowGlowMat);
-    knob.position.set(0.42, 1.15, 0.16);
-    const doorLight = new THREE.PointLight(0xffca7a, 12, 10, 1.4);
-    doorLight.position.set(0, 1.8, 1.1);
-
-    this._doorGroup.add(frame, panel, knob, doorLight);
-    this._root.add(this._doorGroup);
 
     // --- 3. Beat 1: Shifting Pines ---
     const tGeo = new THREE.CylinderGeometry(0.28, 0.44, 4.8, 6);
@@ -171,12 +212,20 @@ export class FinalChase {
     this._memoryProps.push(giantSled, giantTable);
   }
 
+  _restoreCameraFov() {
+    if (this._camera && Math.abs(this._camera.fov - BASE_FOV) > 0.01) {
+      this._camera.fov = BASE_FOV;
+      this._camera.updateProjectionMatrix();
+    }
+  }
+
   _onKeyDown(e) {
     if (!this.active || this.completed) return;
     if (e.code === 'KeyE' && !e.repeat && this._nearDoor) {
       this.completed = true;
       this.active = false;
       this._nearDoor = false;
+      this._restoreCameraFov();
       audioManager.playClick();
       eventBus.emit('hud3d:prompt', { visible: false });
       this._audio?.stopBlizzardRoar();
@@ -190,8 +239,10 @@ export class FinalChase {
   start(playerPos, forwardDir) {
     if (this.active || this.completed) return;
     this.active = true;
-    this._beat = 1;
+    this._stretchTriggered = false;
+    this._stretchProgress = 0;
     this._loopTriggered = false;
+    this._nearDoorPromptShown = false;
     this._root.visible = true;
 
     this._placeCabinRelative(playerPos, forwardDir, 44.0);
@@ -199,8 +250,8 @@ export class FinalChase {
     this._audio?.startBlizzardRoar();
 
     eventBus.emit('hud3d:dialogue', {
-      text: 'The cabin window. Run.',
-      durationMs: 4200,
+      text: 'The cabin window. Run!',
+      durationMs: 3800,
     });
   }
 
@@ -209,19 +260,19 @@ export class FinalChase {
     const cz = playerPos.z + dir.z * distance;
     const yawToPlayer = Math.atan2(playerPos.x - cx, playerPos.z - cz);
 
+    this._corridorDir.set(dir.x, dir.z).normalize();
+    this._baseCabinPos.set(cx, 0, cz);
     this._cabinGroup.position.set(cx, 0, cz);
     this._cabinGroup.rotation.y = yawToPlayer;
+    this._cabinGroup.scale.set(1, 1, 1);
 
-    // Place Wren's standalone door 6.5m in front of the cabin
-    const doorX = cx - dir.x * 6.5;
-    const doorZ = cz - dir.z * 6.5;
-    this._doorGroup.position.set(doorX, 0, doorZ);
-    this._doorGroup.rotation.y = yawToPlayer;
+    // Sync world-space front door target flush with the cabin wall (local z = +2.85)
+    this._syncDoorWorldPos();
 
-    // Update cabin target in SurvivalSystems so the top-center meter tracks the live beacon!
+    // Update cabin target in SurvivalSystems so the top-center meter tracks the live door!
     if (this._survival) {
-      this._survival.cabinPos.x = doorX;
-      this._survival.cabinPos.z = doorZ;
+      this._survival.cabinPos.x = this._doorWorldPos.x;
+      this._survival.cabinPos.z = this._doorWorldPos.z;
     }
 
     // Place shifting pines, snow drifts, and giant memory obstacles along the run corridor
@@ -264,15 +315,28 @@ export class FinalChase {
     });
   }
 
+  _syncDoorWorldPos() {
+    // Compute the world coordinates of the front door (local z = +2.85) on the cabin facade
+    const sinY = Math.sin(this._cabinGroup.rotation.y);
+    const cosY = Math.cos(this._cabinGroup.rotation.y);
+    const localZ = 2.85 * this._cabinGroup.scale.z;
+    this._doorWorldPos.set(
+      this._cabinGroup.position.x + sinY * localZ,
+      0,
+      this._cabinGroup.position.z + cosY * localZ,
+    );
+  }
+
   update(dt, playerPos, forwardDir, elapsedSec) {
     if (!this.active || this.completed || !playerPos) {
       this.inDeepSnow = false;
       return;
     }
 
+    this._syncDoorWorldPos();
     const doorDist = Math.hypot(
-      playerPos.x - this._doorGroup.position.x,
-      playerPos.z - this._doorGroup.position.z,
+      playerPos.x - this._doorWorldPos.x,
+      playerPos.z - this._doorWorldPos.z,
     );
 
     // Beat 1: Pines slide subtly inward perpendicular to the chase corridor
@@ -292,29 +356,98 @@ export class FinalChase {
     }
     this.inDeepSnow = slowed;
 
-    // Beat 3: The forest loops! Once Nico gets halfway (~22m), cabin suddenly moves BEHIND him!
-    if (!this._loopTriggered && doorDist < 22.0) {
+    // Surreal House Stretch Beat: as Nico nears the cabin the first time (< 30m),
+    // the house stretches taller/deeper and glides back into the blizzard!
+    if (!this._stretchTriggered && !this._loopTriggered && doorDist < 30.0) {
+      this._stretchTriggered = true;
+      this._audio?.playCabinStretchGroan();
+      eventBus.emit('hud3d:dialogue', {
+        text: 'Why is it stretching away from me?!',
+        durationMs: 3600,
+      });
+    }
+
+    // Animate stretch factor & glowing golden beacon flare
+    const targetStretch = this._stretchTriggered && doorDist > 14.0 ? 1.0 : 0.0;
+    this._stretchProgress += (targetStretch - this._stretchProgress) * Math.min(1, dt * 2.2);
+    const sp = this._stretchProgress;
+
+    const pulse = 0.88 + 0.16 * Math.sin(elapsedSec * 6.5);
+    this._cabinGroup.scale.set(
+      1.0 + sp * 0.10,
+      1.0 + sp * 0.72,
+      1.0 + sp * 0.85,
+    );
+
+    if (this._stretchTriggered && !this._loopTriggered) {
+      // Pull cabin slightly further back along the corridor while stretching
+      const pullBack = sp * 11.0;
+      this._cabinGroup.position.set(
+        this._baseCabinPos.x + this._corridorDir.x * pullBack,
+        0,
+        this._baseCabinPos.z + this._corridorDir.y * pullBack,
+      );
+      this._syncDoorWorldPos();
+      if (this._survival) {
+        this._survival.cabinPos.x = this._doorWorldPos.x;
+        this._survival.cabinPos.z = this._doorWorldPos.z;
+      }
+    }
+
+    // Stretch & flare the warm golden window/door light across the falling snow
+    if (this._winLight) {
+      this._winLight.intensity = (48 + sp * 52) * pulse;
+      this._winLight.distance = 34 + sp * 18;
+    }
+    if (this._doorLight) {
+      this._doorLight.intensity = (22 + sp * 28) * pulse;
+    }
+    if (this._glowHaloMesh) {
+      this._glowHaloMesh.scale.set(1.0 + sp * 0.85, 1.0 + sp * 1.15, 1.0);
+      this._glowHaloMesh.material.opacity = (0.20 + sp * 0.24) * pulse;
+    }
+
+    // Clamped camera FOV vertigo pull during the stretch
+    if (this._camera) {
+      const targetFov = BASE_FOV + sp * (MAX_STRETCH_FOV - BASE_FOV);
+      if (Math.abs(this._camera.fov - targetFov) > 0.05) {
+        this._camera.fov += (targetFov - this._camera.fov) * Math.min(1, dt * 4.5);
+        this._camera.updateProjectionMatrix();
+      }
+    }
+
+    // Beat 3: The forest loops! Once Nico pushes back to < 22m, cabin suddenly glows BEHIND him!
+    if (!this._loopTriggered && this._stretchTriggered && doorDist < 22.0) {
       this._loopTriggered = true;
       const behindDir = { x: -forwardDir.x, z: -forwardDir.z };
       this._placeCabinRelative(playerPos, behindDir, 38.0);
       eventBus.emit('hud3d:dialogue', {
-        text: "The cabin... it's behind me!",
+        text: "Don't look back... keep running!",
         durationMs: 3600,
       });
       return;
     }
 
-    // Beat 5: The light dies! Once looped and within 24m of Wren's door, flashlight fails!
+    // Beat 5: The light dies! Once looped and within 24m of the cabin door, flashlight fails!
     if (this._loopTriggered && doorDist < 24.0 && this._survival && !this._survival.flashlightForcedOff) {
       this._survival.setFlashlightForcedOff(true);
       eventBus.emit('hud3d:dialogue', {
-        text: 'The light died... follow the window!',
+        text: 'The light died... follow the glow!',
         durationMs: 3600,
       });
     }
 
-    // Beat 6: Wren's standalone door interaction
-    const isNear = this._loopTriggered && doorDist <= 3.0;
+    // Final approach encouragement line
+    if (this._loopTriggered && !this._nearDoorPromptShown && doorDist < 12.0) {
+      this._nearDoorPromptShown = true;
+      eventBus.emit('hud3d:dialogue', {
+        text: 'Almost there... open the door!',
+        durationMs: 3200,
+      });
+    }
+
+    // Beat 6: Wren's door flush on the cabin front facade (<= 3.6m interaction radius)
+    const isNear = this._loopTriggered && doorDist <= 3.6;
     if (isNear !== this._nearDoor) {
       this._nearDoor = isNear;
       eventBus.emit('hud3d:prompt', {
@@ -327,11 +460,16 @@ export class FinalChase {
   reset() {
     this.active = false;
     this.completed = false;
+    this._stretchTriggered = false;
+    this._stretchProgress = 0;
     this._loopTriggered = false;
+    this._nearDoorPromptShown = false;
     this._nearDoor = false;
     this.inDeepSnow = false;
     this._corridorPerpX = 1;
     this._corridorPerpZ = 0;
+    this._cabinGroup.scale.set(1, 1, 1);
+    this._restoreCameraFov();
     this._root.visible = false;
     this._audio?.stopBlizzardRoar();
     eventBus.emit('hud3d:prompt', { visible: false });
@@ -339,6 +477,7 @@ export class FinalChase {
 
   dispose() {
     window.removeEventListener('keydown', this._boundKeyDown);
+    this._restoreCameraFov();
     this._audio?.stopBlizzardRoar();
     this._scene.remove(this._root);
     for (const g of this._geometries) g.dispose();
