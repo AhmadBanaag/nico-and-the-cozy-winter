@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="./assets/readme-banner.svg" alt="Nico and the Cozy Winter" width="540" />
+  <img src="./assets/readme-banner.svg" alt="Nico and the Cozy Winter" width="440" />
 </p>
 
 ---
