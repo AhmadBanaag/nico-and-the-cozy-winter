@@ -1,4 +1,5 @@
 import { audioManager } from '../core/AudioManager.js';
+import { terminalAudio } from './TerminalAudio.js';
 
 /**
  * Manages the Phase 6 Ending presentation screens:
@@ -70,40 +71,7 @@ export class EndingOverlay {
   }
 
   _playCrtPowerOffPop() {
-    try {
-      const ctx = audioManager.getContext();
-      if (!ctx || ctx.state !== 'running') return;
-      const out = audioManager.getBus('ui') || ctx.destination;
-      const now = ctx.currentTime;
-
-      // Short subtle cathode-ray shutoff thump + 40ms static snap
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(190, now);
-      osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
-      g.gain.setValueAtTime(0.28, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-      osc.connect(g);
-      g.connect(out);
-      osc.start(now);
-      osc.stop(now + 0.17);
-
-      const nBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.055), ctx.sampleRate);
-      const data = nBuf.getChannelData(0);
-      for (let i = 0; i < data.length; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.014));
-      }
-      const nSrc = ctx.createBufferSource();
-      nSrc.buffer = nBuf;
-      const nGain = ctx.createGain();
-      nGain.gain.value = 0.22;
-      nSrc.connect(nGain);
-      nGain.connect(out);
-      nSrc.start(now);
-    } catch {
-      // Ignore audio errors if locked
-    }
+    terminalAudio.playPowerOff();
   }
 
   _initCylindricalWebGL() {
@@ -302,6 +270,7 @@ export class EndingOverlay {
     window.removeEventListener('resize', this._onResize);
     this._lines = [];
     this._glitchTimer = 0;
+    terminalAudio.stopStaticBed();
     this._root.classList.remove('is-visible', 'is-instant');
     this._blackoutEl.classList.remove('is-active');
     this._blackoutTextEl.textContent = '';
@@ -360,12 +329,17 @@ export class EndingOverlay {
 
     this._crtSnapEl.classList.remove('is-running');
     this._cmdScreenEl.classList.add('is-active');
+    terminalAudio.playPowerOn();
+    terminalAudio.startStaticBed(0.55);
     this._startRenderLoop();
 
-    // 2. Type out the weird memory-archive CMD script with creepy backspace self-corrections
+    // 2. Type out the weird memory-archive CMD script with mechanical key clacks & glitch crackles
     for (const step of script) {
       if (token !== this._runToken) return;
-      if (step.glitch) this._glitchTimer = 0.36;
+      if (step.glitch) {
+        this._glitchTimer = 0.36;
+        terminalAudio.playGlitchTear();
+      }
 
       const row = { cls: step.cls || 'text', text: '' };
       this._lines.push(row);
@@ -374,6 +348,7 @@ export class EndingOverlay {
         for (const ch of step.text) {
           if (token !== this._runToken) return;
           row.text += ch;
+          if (ch !== ' ') terminalAudio.playKey(false);
           await this._sleep(step.speed + Math.random() * 12);
         }
         await this._sleep(step.pause || 200);
@@ -381,23 +356,28 @@ export class EndingOverlay {
         for (const ch of step.prefix) {
           if (token !== this._runToken) return;
           row.text += ch;
+          if (ch !== ' ') terminalAudio.playKey(false);
           await this._sleep(22);
         }
         for (const ch of step.wrong) {
           if (token !== this._runToken) return;
           row.text += ch;
+          if (ch !== ' ') terminalAudio.playKey(false);
           await this._sleep(32);
         }
         await this._sleep(step.pauseMid || 640);
         for (let i = 0; i < step.wrong.length; i++) {
           if (token !== this._runToken) return;
           row.text = row.text.slice(0, -1);
+          terminalAudio.playKey(true);
           await this._sleep(34);
         }
+        terminalAudio.playGlitchTear();
         await this._sleep(160);
         for (const ch of step.right) {
           if (token !== this._runToken) return;
           row.text += ch;
+          if (ch !== ' ') terminalAudio.playKey(false);
           await this._sleep(32);
         }
         await this._sleep(380);
@@ -482,7 +462,8 @@ export class EndingOverlay {
       btn.textContent = def.label;
       btn.addEventListener('click', async () => {
         audioManager.playClick();
-        // Turn off the CMD terminal with the CRT power-off line collapse before leaving!
+        // Turn off the CMD terminal with the CRT power-off line collapse + shutoff SFX before leaving!
+        terminalAudio.stopStaticBed();
         this._cmdActionsEl.classList.remove('is-visible');
         this._cmdScreenEl.classList.remove('is-active');
         this._crtSnapEl.classList.remove('is-running');

@@ -1,4 +1,4 @@
-import { audioManager } from '../core/AudioManager.js';
+import { terminalAudio } from './TerminalAudio.js';
 
 const DAY_CUTSCENES = {
   1: {
@@ -190,134 +190,23 @@ export class DayCutsceneOverlay {
   }
 
   _startStaticBed(vhsLevel) {
-    this._stopStaticBed();
-    try {
-      const ctx = audioManager.getContext();
-      if (!ctx || ctx.state !== 'running') return;
-      const out = audioManager.getBus('ui') || ctx.destination;
-
-      // 2-second loopable soft VHS tape hiss buffer
-      const len = ctx.sampleRate * 2;
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      let prev = 0;
-      for (let i = 0; i < len; i++) {
-        const w = Math.random() * 2 - 1;
-        prev = prev * 0.72 + w * 0.28;
-        data[i] = prev * 0.65;
-      }
-
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-      src.loop = true;
-
-      const bp = ctx.createBiquadFilter();
-      bp.type = 'bandpass';
-      bp.frequency.value = 1850 + vhsLevel * 900;
-      bp.Q.value = 0.85;
-
-      const gain = ctx.createGain();
-      const targetVol = 0.03 + vhsLevel * 0.14;
-      gain.gain.setValueAtTime(0.001, ctx.currentTime);
-      gain.gain.linearRampToValueAtTime(targetVol, ctx.currentTime + 0.25);
-
-      src.connect(bp);
-      bp.connect(gain);
-      gain.connect(out);
-      src.start();
-
-      this._staticSrc = src;
-      this._staticGain = gain;
-    } catch {
-      // Ignore if audio context not yet unlocked
-    }
+    terminalAudio.startStaticBed(vhsLevel);
   }
 
   _stopStaticBed() {
-    if (this._staticSrc) {
-      try {
-        this._staticSrc.stop();
-        this._staticSrc.disconnect();
-      } catch {}
-      this._staticSrc = null;
-    }
-    if (this._staticGain) {
-      try {
-        this._staticGain.disconnect();
-      } catch {}
-      this._staticGain = null;
-    }
+    terminalAudio.stopStaticBed();
   }
 
   _playTypeTick(isBackspace = false) {
-    const nowMs = performance.now();
-    if (nowMs - this._lastTickAt < 28) return;
-    this._lastTickAt = nowMs;
-
-    try {
-      const ctx = audioManager.getContext();
-      if (!ctx || ctx.state !== 'running') return;
-      const out = audioManager.getBus('ui') || ctx.destination;
-      const now = ctx.currentTime;
-
-      // Crisp, subtle retro terminal keystroke click
-      const len = Math.floor(ctx.sampleRate * 0.016);
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.0035));
-      }
-
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-
-      const filt = ctx.createBiquadFilter();
-      filt.type = 'bandpass';
-      filt.frequency.value = isBackspace
-        ? 1100 + Math.random() * 180
-        : 2200 + Math.random() * 550;
-      filt.Q.value = 2.0;
-
-      const g = ctx.createGain();
-      g.gain.value = isBackspace ? 0.22 : 0.16;
-
-      src.connect(filt);
-      filt.connect(g);
-      g.connect(out);
-      src.start(now);
-    } catch {}
+    terminalAudio.playKey(isBackspace);
   }
 
   _playGlitchCrackle() {
-    try {
-      const ctx = audioManager.getContext();
-      if (!ctx || ctx.state !== 'running') return;
-      const out = audioManager.getBus('ui') || ctx.destination;
-      const now = ctx.currentTime;
+    terminalAudio.playGlitchTear();
+  }
 
-      const len = Math.floor(ctx.sampleRate * 0.11);
-      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
-      const data = buf.getChannelData(0);
-      for (let i = 0; i < len; i++) {
-        const spike = Math.random() < 0.18 ? 1.0 : 0.25;
-        data[i] = (Math.random() * 2 - 1) * spike * Math.exp(-i / (ctx.sampleRate * 0.045));
-      }
-
-      const src = ctx.createBufferSource();
-      src.buffer = buf;
-
-      const filt = ctx.createBiquadFilter();
-      filt.type = 'highpass';
-      filt.frequency.value = 950;
-
-      const g = ctx.createGain();
-      g.gain.value = 0.28;
-
-      src.connect(filt);
-      filt.connect(g);
-      g.connect(out);
-      src.start(now);
-    } catch {}
+  _playCrtSnapPop() {
+    terminalAudio.playPowerOff();
   }
 
   _initWebGL() {
@@ -470,26 +359,6 @@ export class DayCutsceneOverlay {
     this._rafId = requestAnimationFrame(loop);
   }
 
-  _playCrtSnapPop() {
-    try {
-      const ctx = audioManager.getContext();
-      if (!ctx || ctx.state !== 'running') return;
-      const out = audioManager.getBus('ui') || ctx.destination;
-      const now = ctx.currentTime;
-      const osc = ctx.createOscillator();
-      const g = ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(195, now);
-      osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
-      g.gain.setValueAtTime(0.26, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
-      osc.connect(g);
-      g.connect(out);
-      osc.start(now);
-      osc.stop(now + 0.17);
-    } catch {}
-  }
-
   async _closeWithCrtShutoff() {
     if (this._closing) return;
     this._closing = true;
@@ -571,6 +440,7 @@ export class DayCutsceneOverlay {
 
         this._inLeadIn = false;
         this._canvas.style.opacity = '1';
+        terminalAudio.playPowerOn();
         this._startStaticBed(cfg.vhs);
         this._startRenderLoop();
         this._resizeCanvas();

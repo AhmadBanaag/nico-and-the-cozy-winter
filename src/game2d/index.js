@@ -28,8 +28,8 @@ const FISH_SPOT = { x: 745, y: 1118 };
 const FISH_TARGET = { x: 585, y: 1255 };
 const CABIN_POS = { x: 1440, y: 444, baseY: 576 };
 const FIRE_POS = { x: 1245, y: 675 };
-const SOUP_POS = { x: 1615, y: 650 };
-const TABLE_POS = { x: 1725, y: 655 };
+const SOUP_POS = { x: 1535, y: 685 };
+const TABLE_POS = { x: 1735, y: 660 };
 const RABBIT_POS = { x: 1075, y: 645 };
 const SIGNPOST_POS = { x: 1032, y: 636 };
 const STUMP_POS = { x: 1632, y: 654 };
@@ -660,7 +660,11 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     else if (state.fishing) promptText = 'Line in the water... wait for a bite.';
     else if (interaction && !state.complete && !state.tooCold) promptText = `[E] ${interaction.label}`;
 
-    el.prompt.textContent = promptText;
+    if (promptText.startsWith('[E] ')) {
+      el.prompt.innerHTML = `<span class="prompt-keycap">E</span>${promptText.slice(4)}`;
+    } else {
+      el.prompt.textContent = promptText;
+    }
     el.prompt.classList.toggle('hidden', !promptText);
 
     const position = screenPosition(state.player.x, state.player.y);
