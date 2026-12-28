@@ -1,0 +1,192 @@
+/* ==========================================================================
+   Style 1 — Minimalist Frosted Glass Mobile Controls HUD
+   (Only mounted & visible on auto-detected mobile/touch devices or ?mobile=1)
+   ========================================================================== */
+
+.mobile-hud {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
+  transition: opacity 0.2s ease, visibility 0.2s ease;
+}
+
+.mobile-hud.is-visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+/* Invisible right-half screen pad for smooth 3D touch-drag camera look */
+.mobile-look-pad {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 56%;
+  height: 100%;
+  pointer-events: none;
+  touch-action: none;
+}
+
+.mobile-hud.is-visible.is-3d .mobile-look-pad {
+  pointer-events: auto;
+}
+
+/* Top-Right Frosted Pause Button (inside cylindrical CRT glass safe-zone) */
+.mobile-pause-btn {
+  position: absolute;
+  top: max(clamp(44px, 6vh, 72px), env(safe-area-inset-top));
+  right: max(clamp(86px, 9.8vw, 156px), env(safe-area-inset-right));
+  z-index: 4;
+  width: 38px;
+  height: 38px;
+  border-radius: 9px;
+  border: 1.5px solid rgba(176, 204, 245, 0.44);
+  background: rgba(12, 18, 34, 0.64);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  color: #eef5ff;
+  font-family: "Courier New", monospace;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 1px;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+/* Left Frosted Glass Virtual Joystick (inside cylindrical CRT glass safe-zone) */
+.mobile-joy-zone {
+  position: absolute;
+  left: max(clamp(86px, 9.8vw, 156px), env(safe-area-inset-left));
+  bottom: max(clamp(44px, 6vh, 74px), env(safe-area-inset-bottom));
+  z-index: 4;
+  width: 118px;
+  height: 118px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+}
+
+.mobile-joy-base {
+  position: relative;
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+  background: rgba(12, 18, 34, 0.52);
+  border: 2px solid rgba(176, 204, 245, 0.44);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  box-shadow: inset 0 0 18px rgba(130, 185, 255, 0.14), 0 6px 18px rgba(0, 0, 0, 0.42);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  touch-action: none;
+}
+
+.mobile-joy-knob {
+  position: absolute;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, #c8dff8 65%, #7ea6d8 100%);
+  border: 2px solid rgba(255, 255, 255, 0.88);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.48);
+  pointer-events: none;
+  will-change: transform;
+}
+
+/* Right Action Cluster (inside cylindrical CRT glass safe-zone) */
+.mobile-actions {
+  position: absolute;
+  right: max(clamp(86px, 9.8vw, 156px), env(safe-area-inset-right));
+  bottom: max(clamp(44px, 6vh, 74px), env(safe-area-inset-bottom));
+  z-index: 4;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.mobile-act-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.mobile-only-3d {
+  display: none;
+}
+
+.mobile-hud.is-3d .mobile-only-3d {
+  display: flex;
+}
+
+.mobile-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: rgba(12, 18, 34, 0.64);
+  border: 1.5px solid rgba(176, 204, 245, 0.48);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  color: #eef5ff;
+  font-family: "Courier New", monospace;
+  font-weight: 800;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.42);
+  transition: transform 0.08s ease, background 0.12s ease;
+}
+
+.mobile-btn--main {
+  width: 68px;
+  height: 68px;
+  font-size: 13px;
+  border-color: #f2cf8d;
+  color: #f2cf8d;
+  background: rgba(242, 207, 141, 0.16);
+}
+
+.mobile-btn--main small {
+  font-size: 10px;
+  opacity: 0.85;
+}
+
+.mobile-btn--sub {
+  width: 52px;
+  height: 52px;
+  font-size: 10px;
+  letter-spacing: 0.03em;
+}
+
+.mobile-btn.is-pressed,
+.mobile-btn:active {
+  transform: scale(0.92);
+  background: rgba(242, 207, 141, 0.32);
+}
+
+/* Keep 2D bottom-left inventory bar cleanly tucked beside the mobile joystick inside CRT FOV */
+.is-mobile-device .game2d-root .inventory-panel {
+  left: calc(clamp(86px, 9.8vw, 156px) + 132px);
+  bottom: clamp(44px, 6vh, 74px);
+}
+
+.is-mobile-device .game2d-root .chores-panel {
+  top: calc(clamp(44px, 6vh, 72px) + 48px);
+  right: clamp(86px, 9.8vw, 156px);
+}
+
+/* Hide desktop "Click to lock cursor" banner on mobile */
+.is-mobile-device .pointer-lock-banner {
+  display: none !important;
+}

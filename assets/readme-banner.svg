@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 130" width="640" height="130" role="img" aria-label="Nico and the Cozy Winter">
+  <defs>
+    <linearGradient id="iceGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c9e2ff"/>
+      <stop offset="100%" stop-color="#7da8e0"/>
+    </linearGradient>
+    <linearGradient id="goldGrad" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#ffe2a8"/>
+      <stop offset="100%" stop-color="#e5a654"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Minimalist Circular Winter Emblem (Pine + Moonlit Ring) -->
+  <g transform="translate(88, 65)">
+    <circle cx="0" cy="0" r="44" fill="none" stroke="url(#iceGrad)" stroke-width="5.5"/>
+    <!-- Stylized geometric winter pine -->
+    <polygon points="0,-26 -17,-3 17,-3" fill="url(#iceGrad)"/>
+    <polygon points="0,-13 -22,12 22,12" fill="url(#iceGrad)" opacity="0.88"/>
+    <rect x="-4" y="12" width="8" height="12" rx="1.5" fill="url(#goldGrad)"/>
+    <!-- Subtle warm lantern star -->
+    <circle cx="17" cy="-17" r="4.2" fill="url(#goldGrad)"/>
+  </g>
+
+  <!-- Clean Modern Wordmark -->
+  <text x="156" y="64" fill="#e8f0fc" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="38" font-weight="700" letter-spacing="-0.5">
+    nico <tspan fill="#9ec0eb" font-weight="400">&amp;</tspan> the cozy winter
+  </text>
+  <text x="158" y="92" fill="#8ea4c8" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="15" font-weight="500" letter-spacing="2.4">
+    INTERACTIVE WINTER EXPERIENCE
+  </text>
+</svg>

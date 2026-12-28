@@ -1,23 +1,64 @@
-# Nico and the Cozy Winter
+<p align="center">
+  <img src="./assets/readme-banner.svg" alt="Nico and the Cozy Winter" width="540" />
+</p>
 
-A small, playable Three.js winter-yard game for the browser. Help Nico through five cozy winter days in a snowy nighttime clearing, with pixel-styled scenery, animated characters, falling snow, warm cabin lights, and ambient audio.
+---
 
-## How to play
+# A Cozy Winter Tale Among the Pines
 
-- Move around the yard with **WASD** or the **arrow keys**.
-- Press **E** near an object to interact. Gather firewood, visit the rabbit, prepare soup, tend the fireplace, and complete the day's other chores as they unlock.
-- Fishing is available at the pond. It is optional on most days and becomes a chore on the day it appears in the task list. Watch for a bite and press **E** at the right time to reel in.
-- Keep Nico warm near the soup or fireplace. If he gets too cold, press **R** to restart the day.
-- Use the fullscreen button in the top bar, or press **F11** in your browser.
+*A browser-based winter adventure about warm fires, quiet chores, and the things we leave out in the snow.*
 
-The chores change as the days progress. The HUD shows the current day and time, Nico's cold level, the active chores, and collected wood and fish.
+![Three.js](https://img.shields.io/badge/Three.js-WebGL-000000?style=flat&logo=threedotjs)
+![Vite](https://img.shields.io/badge/Vite-6.4-646CFF?style=flat&logo=vite&logoColor=white)
+![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?style=flat&logo=javascript&logoColor=black)
+![Platform](https://img.shields.io/badge/Platform-Desktop%20%26%20Mobile-4a7ab5?style=flat)
+![Status](https://img.shields.io/badge/Status-Playable-4c9a6a?style=flat)
 
-## Run locally
+**Nico and the Cozy Winter** is a playable browser game set in a quiet, snow-covered clearing deep in the pines. Winter has arrived, the evenings are short, and Nico has plenty of cozy chores to finish before night settles in—gathering firewood, simmering warm soup, waving to forest neighbors, building a snowman, and fishing by the frozen creek.
 
-Install [Node.js](https://nodejs.org/) if needed, then run this from the project folder:
+*Just remember to stay close to home, keep the fire going, and set the table for two. Some things get lost in winter. Nico is very good at putting them away.*
 
-```sh
-node serve.mjs
+---
+
+## Highlights
+
+- **Cozy Winter Clearing:** Explore a moonlit 16-bit pixel-art cabin yard and surrounding pine woods with animated characters, falling snow, chimney smoke, and swimming creek fish.
+- **Tactile Daily Activities:** Chop firewood at the stump, reel in fish at the icy creek, stir warm soup, build a snowman, and keep the fireplace burning.
+- **Retro CRT & VHS Atmosphere:** Cylindrical CRT presentation with subtle scanlines, terminal story interludes, and handcrafted winter soundscapes.
+- **Desktop & Mobile Ready:** Plays seamlessly with keyboard & mouse on desktop, and automatically enables a frosted-glass touch joystick and controls on mobile browsers.
+- **Multiple Endings:** What you remember—and what you bring home—shapes how the winter ends.
+
+---
+
+## Quick Start
+
+Make sure you have [Node.js](https://nodejs.org/) installed, then run:
+
+```bash
+npm install
+npm run dev
 ```
 
-Open <http://127.0.0.1:4173> in a browser. Three.js is loaded from jsDelivr, so the browser needs an internet connection.
+Open **`http://localhost:5173/`** in your browser to play.
+
+> To build a production bundle, run `npm run build` and preview with `npm run preview`.
+
+---
+
+## Controls
+
+| Action | Desktop | Mobile (Auto-Detected) |
+| :--- | :--- | :--- |
+| **Move** | `W A S D` or Arrow Keys | Left Virtual Joystick |
+| **Look (3D)** | Mouse | Drag Right Half of Screen |
+| **Interact / Use** | `E` | `USE [E]` Button |
+| **Run** | `Shift` | Hold `RUN` Button |
+| **Flashlight / Crank** | `F` / Hold `R` | `LIGHT` / Hold `CRANK` |
+| **Warm Hands** | Hold `H` | Hold `WARM` |
+| **Pause** | `Esc` | Top-Right `\|\|` Button |
+
+---
+
+## License
+
+This project is intended for educational and personal portfolio showcase use.

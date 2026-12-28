@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { eventBus } from '../core/EventBus.js';
 import { settings } from '../core/Settings.js';
+import { mobileInput } from '../core/MobileInput.js';
 
 /**
  * Integrated 2D Top-Down Pixel Gameplay (Days 1–4, merged from `origin/2D`).
@@ -1231,8 +1232,8 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     }
 
     const input = new THREE.Vector2(
-      (state.keys.has('KeyD') || state.keys.has('ArrowRight') ? 1 : 0) - (state.keys.has('KeyA') || state.keys.has('ArrowLeft') ? 1 : 0),
-      (state.keys.has('KeyS') || state.keys.has('ArrowDown') ? 1 : 0) - (state.keys.has('KeyW') || state.keys.has('ArrowUp') ? 1 : 0),
+      (state.keys.has('KeyD') || state.keys.has('ArrowRight') ? 1 : 0) - (state.keys.has('KeyA') || state.keys.has('ArrowLeft') ? 1 : 0) + mobileInput.moveX,
+      (state.keys.has('KeyS') || state.keys.has('ArrowDown') ? 1 : 0) - (state.keys.has('KeyW') || state.keys.has('ArrowUp') ? 1 : 0) + mobileInput.moveY,
     );
     if (state.fishing || state.minigame) input.set(0, 0);
     if (input.lengthSq() > 0) {

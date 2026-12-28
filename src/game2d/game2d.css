@@ -66,11 +66,11 @@
   box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42);
 }
 
-/* Top-Left Day & Time Panel (inset safely inside cylindrical CRT bezel) */
+/* Top-Left Day & Time Panel (mathematically inside cylindrical CRT glass at any resolution) */
 .game2d-root .day-panel {
-  top: 26px;
-  left: 28px;
-  min-width: 186px;
+  top: clamp(46px, 6.2vh, 76px);
+  left: clamp(86px, 9.8vw, 156px);
+  min-width: 184px;
   padding: 9px 14px 11px;
 }
 
@@ -134,11 +134,11 @@
   transition: width 0.2s ease;
 }
 
-/* Top-Right Current Goal & Chores Panel (inset safely inside CRT bezel) */
+/* Top-Right Current Goal & Chores Panel (mathematically inside cylindrical CRT glass) */
 .game2d-root .chores-panel {
-  top: 26px;
-  right: 28px;
-  width: min(295px, 28vw);
+  top: clamp(46px, 6.2vh, 76px);
+  right: clamp(86px, 9.8vw, 156px);
+  width: min(290px, 28vw);
   padding: 9px 14px 11px;
 }
 
@@ -179,10 +179,10 @@
 .game2d-root .task.done { color: #8ad696; opacity: 0.78; }
 .game2d-root .task.locked { color: #7e92b8; opacity: 0.75; }
 
-/* Bottom-Left 5-Slot Minimalist Frosted Inventory Bar */
+/* Bottom-Left 5-Slot Minimalist Frosted Inventory Bar (mathematically inside CRT glass) */
 .game2d-root .inventory-panel {
-  bottom: 26px;
-  left: 28px;
+  bottom: clamp(44px, 6vh, 74px);
+  left: clamp(86px, 9.8vw, 156px);
   display: flex;
   align-items: center;
   gap: 6px;

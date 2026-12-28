@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { settings } from '../core/Settings.js';
+import { mobileInput } from '../core/MobileInput.js';
 
 /**
  * Grounded First-Person Survival Horror Player Controller.
@@ -86,6 +87,7 @@ export class PlayerController {
   }
 
   requestLock() {
+    if (mobileInput.isMobile) return;
     if (!this._domElement || document.pointerLockElement === this._domElement) return;
     try {
       const promise = this._domElement.requestPointerLock?.();
@@ -184,19 +186,30 @@ export class PlayerController {
       return;
     }
 
-    // Input direction in local horizontal plane
-    let moveForward = 0;
-    let moveRight = 0;
+    // Apply mobile touch-drag camera look delta (3D right-screen drag)
+    if (mobileInput.isMobile) {
+      const { dx, dy } = mobileInput.consumeLookDelta();
+      if (dx !== 0 || dy !== 0) {
+        const sens = settings.get('mouseSensitivity') ?? 1.0;
+        const baseFactor = 0.0028 * sens;
+        this.rotation.y -= dx * baseFactor;
+        this.rotation.x = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, this.rotation.x - dy * baseFactor));
+      }
+    }
+
+    // Input direction in local horizontal plane (keyboard + mobile virtual joystick)
+    let moveForward = -mobileInput.moveY;
+    let moveRight = mobileInput.moveX;
     if (this._keys.has('KeyW') || this._keys.has('ArrowUp')) moveForward += 1;
     if (this._keys.has('KeyS') || this._keys.has('ArrowDown')) moveForward -= 1;
     if (this._keys.has('KeyD') || this._keys.has('ArrowRight')) moveRight += 1;
     if (this._keys.has('KeyA') || this._keys.has('ArrowLeft')) moveRight -= 1;
 
-    const hasInput = moveForward !== 0 || moveRight !== 0;
+    const hasInput = Math.abs(moveForward) > 0.01 || Math.abs(moveRight) > 0.01;
     const canSprint = this._speedMultiplier >= 0.95;
     const wantsRun =
       canSprint &&
-      (this._keys.has('ShiftLeft') || this._keys.has('ShiftRight')) &&
+      (this._keys.has('ShiftLeft') || this._keys.has('ShiftRight') || mobileInput.run) &&
       hasInput &&
       moveForward >= 0;
     const targetSpeed = (wantsRun ? RUN_SPEED : WALK_SPEED) * this._speedMultiplier;

@@ -3,6 +3,7 @@ import './ui/styles/wooden-ui.css';
 import './ui/styles/hud2d.css';
 import './ui/styles/hud3d.css';
 import './ui/styles/endings.css';
+import './ui/styles/mobile.css';
 import './game2d/game2d.css';
 
 import { uiState } from './core/UIStateManager.js';
@@ -17,6 +18,7 @@ import { ExitScreen } from './ui/ExitScreen.js';
 import { EndingOverlay } from './ui/EndingOverlay.js';
 import { ConfirmDialog } from './ui/ConfirmDialog.js';
 import { DayCutsceneOverlay } from './ui/DayCutsceneOverlay.js';
+import { MobileControls } from './ui/MobileControls.js';
 import { initButtonSnowFX } from './ui/ButtonSnowFX.js';
 import { start2D, pause2D, resume2D, stop2D } from './game2d/index.js';
 import { start3D, pause3D, resume3D, stop3D } from './game3d/index.js';
@@ -39,6 +41,7 @@ function bootstrap() {
   const exitScreen = new ExitScreen(uiLayer);
   const endingOverlay = new EndingOverlay(uiLayer);
   const dayCutscene = new DayCutsceneOverlay(uiLayer);
+  new MobileControls(uiLayer, { onPause: () => uiState.pauseGame() });
   const transition = new FreezeFoldTransition();
 
   uiState.registerScreens({
