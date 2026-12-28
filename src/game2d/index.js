@@ -24,8 +24,8 @@ const FIRST_CHORE_TIME = 19 * 60 + 20;
 const CHORE_STEP = 5;
 const WOOD_NEED = 5;
 const INTERACT_DISTANCE = 90;
-const FISH_SPOT = { x: 785, y: 965 };
-const FISH_TARGET = { x: 610, y: 980 };
+const FISH_SPOT = { x: 745, y: 1118 };
+const FISH_TARGET = { x: 585, y: 1255 };
 const CABIN_POS = { x: 1440, y: 444, baseY: 576 };
 const FIRE_POS = { x: 1245, y: 675 };
 const SOUP_POS = { x: 1615, y: 650 };
@@ -431,54 +431,88 @@ function create2DSession(containerEl) {
     camera.updateProjectionMatrix();
   }
 
+  // Exact icy creek water polygon (3x scaled from winter_ground.png) -> ZERO invisible water walls!
+  const CREEK_WATER_POLY = [
+    [0, 738], [276, 750], [546, 774], [714, 804], [756, 894],
+    [732, 1035], [696, 1275], [678, 1620],
+    [444, 1620], [468, 1275], [492, 1002], [462, 906], [246, 888], [0, 870],
+  ];
+
+  function pointInPoly(px, py, poly) {
+    let inside = false;
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const xi = poly[i][0], yi = poly[i][1];
+      const xj = poly[j][0], yj = poly[j][1];
+      const intersect = (yi > py) !== (yj > py) && px < ((xj - xi) * (py - yi)) / (yj - yi) + xi;
+      if (intersect) inside = !inside;
+    }
+    return inside;
+  }
+
   function isBlocked(point, includeLogs = true) {
     const { x, y } = point;
-    if (x < 90 || x > WORLD_W - 90 || y < 290 || y > WORLD_H - 65) return true;
-    // Log cabin footprint
-    if (x >= 1255 && x <= 1625 && y > 340 && y < 595) return true;
-    // Fences flanking cabin yard
-    if (y >= 520 && y <= 575 && ((x >= 1055 && x <= 1245) || (x >= 1635 && x <= 1835))) return true;
-    if (y >= 685 && y <= 735 && x >= 1695 && x <= 1955) return true;
-    // Icy creek water on west/southwest — BOTH bridges & fishing dock are 100% walkable from both banks!
-    const onMainBridge = x >= 365 && x <= 820 && y >= 1055 && y <= 1185;
-    const onNorthBridge = x >= 245 && x <= 355 && y >= 690 && y <= 955;
-    const onDock = x >= 720 && x <= 875 && y >= 920 && y <= 1010;
-    if (!onMainBridge && !onNorthBridge && !onDock) {
-      if (x < 770 && y > 725 && y < 915) return true;
-      if (x > 430 && x < 735 && y >= 915 && y < 1620) return true;
+    // Check physical collisions at Nico's BOOTS (footY = y + 44), not his chest!
+    const footY = includeLogs ? y + 44 : y;
+
+    if (x < 90 || x > WORLD_W - 90 || footY < 295 || footY > WORLD_H - 35) return true;
+
+    // Log cabin footprint (px x=428..532, y=138..196 -> world x=1284..1596, footY=414..592)
+    if (x >= 1270 && x <= 1610 && footY > 400 && footY < 596) return true;
+
+    // Fences flanking cabin yard (exact pixel-aligned footprints)
+    if (footY >= 540 && footY <= 574 && ((x >= 1060 && x <= 1242) || (x >= 1640 && x <= 1836))) return true;
+    if (footY >= 702 && footY <= 736 && x >= 1700 && x <= 1956) return true;
+
+    // Icy creek water (exact polygon match!) — BOTH wooden bridges are 100% walkable!
+    const onMainBridge = x >= 385 && x <= 805 && footY >= 1062 && footY <= 1182;
+    const onNorthBridge = x >= 246 && x <= 354 && footY >= 700 && footY <= 942;
+    if (!onMainBridge && !onNorthBridge && pointInPoly(x, footY, CREEK_WATER_POLY)) {
+      return true;
     }
 
-    // Individual depth-sorted pine tree trunk colliders
-    if (PINE_LAYOUT.some(([tx, ty, sc]) => Math.hypot(x - tx, y - ty) < 38 * sc)) return true;
+    // Individual depth-sorted pine tree trunks (exact trunk base at (tx, ty)!)
+    for (const [tx, ty, sc] of PINE_LAYOUT) {
+      if (Math.abs(x - tx) < 28 * sc && Math.abs(footY - ty) < 22 * sc) {
+        return true;
+      }
+    }
 
     const solid = [
-      [RABBIT_POS.x, RABBIT_POS.y, 26],
-      [FIRE_POS.x, FIRE_POS.y, 34],
-      [SOUP_POS.x, SOUP_POS.y, 28],
-      [TABLE_POS.x, TABLE_POS.y, 32],
-      [1632, 645, 22], // Chopping stump
-      ...(objects.snowman?.visible ? [[SNOWMAN_POS.x, SNOWMAN_POS.y + 18, 40]] : []),
-      ...(objects.snowPile?.visible ? [[SNOWMAN_POS.x, SNOWMAN_POS.y + 18, 34]] : []),
-      ...(objects.mitten?.visible ? [[objects.mitten.position.x, -objects.mitten.position.y, 16]] : []),
-      ...(objects.lostFound?.visible ? [[LOST_FOUND_POS.x, LOST_FOUND_POS.y, 28]] : []),
-      ...(objects.decor?.visible ? [[objects.decor.position.x, -objects.decor.position.y, 22]] : []),
-      ...(includeLogs ? state.logs.filter((log) => log.visible).map((log) => [log.x, log.y, log.radius]) : []),
+      [RABBIT_POS.x, RABBIT_POS.y + 20, 24],
+      [FIRE_POS.x, FIRE_POS.y + 18, 34],
+      [SOUP_POS.x, SOUP_POS.y + 18, 26],
+      [TABLE_POS.x, TABLE_POS.y + 16, 30],
+      ...(objects.snowman?.visible ? [[SNOWMAN_POS.x, SNOWMAN_POS.y + 52, 38]] : []),
+      ...(objects.snowPile?.visible ? [[SNOWMAN_POS.x, SNOWMAN_POS.y + 42, 30]] : []),
+      ...(objects.lostFound?.visible ? [[LOST_FOUND_POS.x, LOST_FOUND_POS.y + 20, 26]] : []),
     ];
-    return solid.some(([sx, sy, radius]) => Math.hypot(x - sx, y - sy) < radius);
+    return solid.some(([sx, sy, radius]) => Math.hypot(x - sx, footY - sy) < radius);
   }
 
   function clearPickupPoint(candidate, occupied) {
     if (isBlocked(candidate, false)) return false;
-    if (candidate.x < 180 || candidate.x > WORLD_W - 180 || candidate.y < 460 || candidate.y > WORLD_H - 160) return false;
-    // Keep slightly clear of pine trunks & interactive stations
-    if (PINE_LAYOUT.some(([tx, ty, sc]) => Math.hypot(candidate.x - tx, candidate.y - ty) < 88 * sc)) return false;
+    if (candidate.x < 190 || candidate.x > WORLD_W - 190 || candidate.y < 480 || candidate.y > WORLD_H - 180) return false;
+    // Strict keepout around every pine tree trunk AND canopy silhouette so logs NEVER clip into trees!
+    for (const [tx, ty, sc] of PINE_LAYOUT) {
+      if (Math.hypot(candidate.x - tx, candidate.y - ty) < 135 * sc) return false;
+      if (Math.abs(candidate.x - tx) < 105 * sc && candidate.y > ty - 220 * sc && candidate.y < ty + 45) return false;
+    }
+    // Keep clear of all decorative holly shrubs
+    const shrubs = [
+      [945, 666], [1905, 666], [1245, 726], [2226, 660],
+      [2430, 1035], [1695, 1245], [156, 636], [234, 1275], [2070, 1185],
+    ];
+    if (shrubs.some(([sx, sy]) => Math.hypot(candidate.x - sx, candidate.y - sy) < 82)) return false;
+    // Keep clear of both bridges
+    if (candidate.x > 330 && candidate.x < 850 && candidate.y > 1010 && candidate.y < 1220) return false;
+    if (candidate.x > 210 && candidate.x < 390 && candidate.y > 660 && candidate.y < 980) return false;
     const stations = [
       [RABBIT_POS.x, RABBIT_POS.y], [1440, 690], [FIRE_POS.x, FIRE_POS.y],
       [SOUP_POS.x, SOUP_POS.y], [TABLE_POS.x, TABLE_POS.y], [FISH_SPOT.x, FISH_SPOT.y],
-      [SNOWMAN_POS.x, SNOWMAN_POS.y],
+      [SNOWMAN_POS.x, SNOWMAN_POS.y], [CABIN_POS.x, CABIN_POS.baseY],
     ];
-    if (stations.some(([x, y]) => Math.hypot(candidate.x - x, candidate.y - y) < 110)) return false;
-    return occupied.every((point) => Math.hypot(candidate.x - point.x, candidate.y - point.y) >= 180);
+    if (stations.some(([x, y]) => Math.hypot(candidate.x - x, candidate.y - y) < 120)) return false;
+    return occupied.every((point) => Math.hypot(candidate.x - point.x, candidate.y - point.y) >= 195);
   }
 
   function spawnLogs() {
@@ -646,6 +680,18 @@ function create2DSession(containerEl) {
           state.done.snowman = true;
           objects.snowman.visible = true;
           objects.snowPile.visible = false;
+          // Push Nico cleanly outside the newly built snowman collider so he can never get stuck inside it
+          const smX = SNOWMAN_POS.x;
+          const smY = SNOWMAN_POS.y + 52;
+          const dx = state.player.x - smX;
+          const dy = (state.player.y + 44) - smY;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 48) {
+            const nx = dist > 0.01 ? dx / dist : 0;
+            const ny = dist > 0.01 ? dy / dist : 1;
+            state.player.x = smX + nx * 52;
+            state.player.y = smY + ny * 52 - 44;
+          }
           setMessage('Nico gives the snowman a carrot nose and a scarf.');
         }
         break;
@@ -834,7 +880,7 @@ function create2DSession(containerEl) {
     const walkBounce = player.animation === 'walk' ? 1 + Math.sin(state.ambient * 18) * 0.035 : 1;
     objects.nico.scale.x = objects.nicoBaseX * player.facing * idlePulse;
     objects.nico.scale.y = objects.nicoBaseY * idlePulse * walkBounce;
-    moveSprite(objects.nico, player.x, player.y, 2.5 + player.y * 0.001, 2000 + Math.round((player.y + 52) * 2));
+    moveSprite(objects.nico, player.x, player.y, 2.5 + player.y * 0.001, 2000 + Math.round((player.y + 44) * 2));
 
     const cabinScreen = screenPosition(CABIN_POS.x, CABIN_POS.y + 85);
     const fireScreen = screenPosition(FIRE_POS.x, FIRE_POS.y);
@@ -956,7 +1002,8 @@ function create2DSession(containerEl) {
   }
 
   function addWaterWaves() {
-    const centers = [[220, 810], [450, 840], [720, 855], [610, 1140], [560, 1340]];
+    // Strictly inside open icy water — never overlapping either wooden bridge!
+    const centers = [[145, 815], [475, 825], [645, 855], [580, 1280], [560, 1440]];
     for (let index = 0; index < centers.length; index++) {
       const [x, y] = centers[index];
       const positions = new Float32Array(15 * 3);
