@@ -1,0 +1,12 @@
+﻿<svg shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg" width="1536" height="960" viewBox="0 0 1536 960"><g fill="#263b5a" stroke="#15233e" stroke-width="6" stroke-linejoin="round">
+    <path transform="translate(245.96 98.78) scale(0.78)" d="M1064 371q39-68 72-122 39 55 79 122h-37q34 43 59 78H1041q26-40 56-78z" /><path transform="translate(283.8 138.6) scale(0.78)" d="M1217 560q34-62 69-109 39 49 74 109h-34q29 38 52 70h-181q27-37 55-70z" /><path transform="translate(320.1 96.14) scale(0.78)" d="M1392 365q33-58 63-101 35 47 67 101h-31q29 40 49 72h-164q25-38 47-72z" />
+    <path transform="translate(253.44 200.42) scale(0.78)" d="M1095 852q28-49 55-85 30 40 57 85h-27q24 32 42 59h-144q20-32 44-59z" /><path transform="translate(297.88 187.88) scale(0.78)" d="M1291 790q32-55 62-94 34 42 64 94h-31q27 35 48 64h-168q24-35 47-64z" /><path transform="translate(322.74 210.76) scale(0.78)" d="M1433 907q25-44 50-76 28 36 54 76h-26q22 27 39 51h-127q18-27 41-51z" />
+  </g>
+  <g fill="#d9e3f0"><path transform="translate(245.96 98.78) scale(0.78)" d="M1068 372q35-62 67-114 34 49 70 114l-34-15-23 20-22-20-26 19z" /><path transform="translate(283.8 138.6) scale(0.78)" d="M1221 561q32-55 65-100 33 44 66 100l-31-14-22 18-21-19-23 18z" /><path transform="translate(320.1 96.14) scale(0.78)" d="M1396 365q30-52 59-92 30 42 61 92l-30-12-19 17-18-18-21 17z" /><path transform="translate(253.44 200.42) scale(0.78)" d="M1099 852q27-45 51-78 27 35 51 78l-25-11-16 15-18-16-18 15z" /><path transform="translate(297.88 187.88) scale(0.78)" d="M1295 790q28-50 58-87 29 40 58 87l-28-12-21 17-18-17-22 17z" /><path transform="translate(322.74 210.76) scale(0.78)" d="M1437 907q23-39 46-69 24 31 49 69l-23-10-16 14-16-14-17 13z" /></g>
+  
+  <g stroke="#15233e" stroke-width="7" stroke-linejoin="round">
+    <path d="M850 500 892 569h-20l43 61h-23l45 66H763l45-66h-23l43-61h-20z" fill="#263b5a" />
+    <path d="m850 506-32 53h16l13-13 13 14 14-13 12 13z M794 624l36-49 20 24 21-25 35 50-18-3-17 14-19-15-17 15-18-14z M771 691l40-58 22 24 17-20 21 20 21-23 37 57-21-3-17 15-21-15-20 16-22-16-18 16z" fill="#d9e3f0" stroke="none" />
+  </g>
+</svg>
+

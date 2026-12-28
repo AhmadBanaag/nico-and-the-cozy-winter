@@ -88,7 +88,9 @@ class UIStateManager {
       this._state === UIState.PAUSED ||
       (this._state === UIState.SETTINGS && this._settingsReturnState === UIState.PAUSED);
 
-    hud2d?.setVisible(this._activeMode === '2d' && inGameplaySession);
+    // 2D pixel world renders its own built-in chore/cold/inventory HUD inside .game2d-root;
+    // 3D PSX forest uses diegetic frost + 8-bit dialogue in hud3d.
+    hud2d?.setVisible(false);
     hud3d?.setVisible(this._activeMode === '3d' && inGameplaySession);
 
     const showMenuBackdrop =

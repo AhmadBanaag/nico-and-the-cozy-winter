@@ -1,0 +1,10 @@
+﻿<svg shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg" width="264" height="960" viewBox="0 0 264 960">
+  <defs><linearGradient id="sky" x2="0" y2="1"><stop stop-color="#101831"/><stop offset="1" stop-color="#1a2544"/></linearGradient></defs>
+  <path d="M0 0h264v180H0z" fill="url(#sky)"/>
+  <path d="M0 177q116-46 264 0v783H0z" fill="#354462"/>
+  <path d="M0 260q125-42 264 9v691H0z" fill="#c8d4e7"/>
+  <path d="M0 630q132-38 264 0v322H0z" fill="#a4b5d2"/>
+  <path d="M0 714q130-38 264 2v244H0z" fill="#d6e0ef"/>
+  <path d="M0 833q130-34 264 0v127H0z" fill="#b8c7df"/>
+</svg>
+

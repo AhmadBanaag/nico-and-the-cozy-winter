@@ -1,0 +1,176 @@
+/* Scoped styling for Team Member 1's 2D Pixel Days 1–4 world */
+.game2d-root {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+  background: #0b1230;
+  font-family: "Courier New", monospace;
+  color: #d7d9e7;
+  --g2d-paper: rgba(12, 17, 35, 0.88);
+  --g2d-line: #606c8b;
+  --g2d-gold: #e8b879;
+  transition: filter 160ms ease;
+}
+
+.game2d-root.is-paused-blur {
+  filter: blur(4px) brightness(0.72);
+}
+
+.game2d-root #world {
+  display: block;
+  width: 100%;
+  height: 100%;
+  outline: none;
+  image-rendering: pixelated;
+}
+
+.game2d-root #night-tint {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  background: rgba(8, 13, 39, 0.43);
+  pointer-events: none;
+}
+
+.game2d-root .scene-glow {
+  position: absolute;
+  z-index: 3;
+  width: min(48vw, 680px);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(255, 168, 75, .35) 0%, rgba(255, 137, 57, .17) 25%, rgba(238, 123, 58, .07) 48%, transparent 72%);
+  mix-blend-mode: screen;
+  pointer-events: none;
+}
+
+.game2d-root #fire-glow {
+  width: min(28vw, 390px);
+  background: radial-gradient(circle, rgba(255, 168, 63, .32) 0%, rgba(255, 135, 46, .16) 34%, transparent 72%);
+}
+
+.game2d-root .hud-panel {
+  position: absolute;
+  z-index: 10;
+  border: 2px solid var(--g2d-line);
+  border-radius: 3px;
+  background: var(--g2d-paper);
+  box-shadow: 4px 4px 0 rgba(3, 6, 19, .42);
+  backdrop-filter: none;
+}
+
+.game2d-root .day-panel {
+  top: 18px;
+  left: 18px;
+  width: 260px;
+  min-height: 126px;
+  padding: 10px 12px;
+}
+
+.game2d-root .day-time { font-size: 20px; font-weight: 800; letter-spacing: .02em; }
+.game2d-root .cold-label { margin-top: 5px; font-weight: 700; font-size: 16px; }
+.game2d-root .cold-track { height: 17px; overflow: hidden; margin-top: 6px; border: 2px solid #38445f; border-radius: 0; background: #1d2944; }
+.game2d-root #cold-fill { height: 100%; width: 20%; background: #8eb6c5; transition: width .2s steps(4, end); }
+
+.game2d-root .chores-panel {
+  top: 18px;
+  right: 18px;
+  width: min(360px, 32vw);
+  min-height: 204px;
+  padding: 10px 12px 12px;
+}
+
+.game2d-root .panel-title { color: var(--g2d-gold); font-size: 16px; font-weight: 800; letter-spacing: .025em; }
+.game2d-root .current-goal { margin-top: 6px; font-size: 16px; font-weight: 700; line-height: 1.25; }
+.game2d-root .wood-goal { margin-top: 5px; font-size: 14px; font-weight: 700; }
+.game2d-root .task-list { display: grid; gap: 3px; margin-top: 7px; font-size: 15px; line-height: 1.23; }
+.game2d-root .task { overflow-wrap: anywhere; }
+.game2d-root .task.done { color: #9bbd91; }
+.game2d-root .task.locked { color: #8b91a3; }
+
+.game2d-root .inventory-panel {
+  bottom: 18px;
+  left: 18px;
+  display: flex;
+  width: 260px;
+  min-height: 84px;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 11px;
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.game2d-root .inventory-panel img { width: 64px; height: 48px; object-fit: contain; image-rendering: pixelated; }
+
+.game2d-root .prompt {
+  position: absolute;
+  z-index: 11;
+  bottom: 108px;
+  left: 50%;
+  width: max-content;
+  max-width: min(72vw, 620px);
+  transform: translateX(-50%);
+  padding: 7px 12px;
+  border: 2px solid #505c79;
+  border-radius: 2px;
+  background: rgba(12, 17, 35, .88);
+  color: #d7d9e7;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  pointer-events: none;
+}
+
+.game2d-root .result {
+  position: absolute;
+  z-index: 15;
+  inset: 38% 30% auto;
+  min-height: 150px;
+  display: grid;
+  place-content: center;
+  padding: 22px;
+  border: 3px solid var(--g2d-line);
+  border-radius: 3px;
+  background: rgba(12, 17, 35, .96);
+  box-shadow: 6px 6px 0 rgba(3, 6, 19, .55);
+  color: #e7e8f0;
+  text-align: center;
+  font-size: 22px;
+  font-weight: 800;
+  white-space: pre-line;
+}
+
+.game2d-root .day-fade {
+  position: absolute;
+  z-index: 18;
+  inset: 0;
+  background: #050713;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .9s ease-in-out;
+}
+
+.game2d-root .day-fade.active { opacity: 1; }
+.game2d-root .hidden { display: none !important; }
+.game2d-root .load-error { position: absolute; inset: auto 12px 12px; z-index: 19; padding: 10px; background: #fff; color: #8d2e2e; }
+.game2d-root .panel-faded { background: rgba(12, 17, 35, .62); }
+
+@media (max-width: 760px) {
+  .game2d-root .day-panel { width: 205px; min-height: auto; padding: 8px 9px; }
+  .game2d-root .day-time { font-size: 16px; }
+  .game2d-root .cold-label { font-size: 13px; }
+  .game2d-root .cold-track { height: 12px; }
+  .game2d-root .chores-panel { width: min(260px, 48vw); padding: 8px; }
+  .game2d-root .panel-title, .game2d-root .current-goal, .game2d-root .wood-goal, .game2d-root .task-list { font-size: 12px; }
+  .game2d-root .inventory-panel { width: 208px; min-height: 64px; font-size: 12px; }
+  .game2d-root .inventory-panel img { width: 48px; height: 38px; }
+  .game2d-root .prompt { bottom: 82px; font-size: 14px; }
+  .game2d-root .result { inset: 35% 8% auto; font-size: 18px; }
+}

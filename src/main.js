@@ -3,6 +3,7 @@ import './ui/styles/wooden-ui.css';
 import './ui/styles/hud2d.css';
 import './ui/styles/hud3d.css';
 import './ui/styles/endings.css';
+import './game2d/game2d.css';
 
 import { uiState } from './core/UIStateManager.js';
 import { eventBus } from './core/EventBus.js';
@@ -46,9 +47,10 @@ function bootstrap() {
     exitScreen,
   });
 
-  // Maintain current PLAY flow (3D PSX Forest by default; ?mode=2d starts in 2D to test Days 1–4 -> Day 5 transition)
+  // Default PLAY now starts in the merged 2D Pixel Days 1–4 world -> Day 5 3D PSX Forest!
+  // (?mode=3d remains available to jump directly into Day 5 3D horror for fast testing)
   const params = new URLSearchParams(window.location.search);
-  const initialMode = params.get('mode') === '2d' ? '2d' : '3d';
+  const initialMode = params.get('mode') === '3d' ? '3d' : '2d';
   uiState.setMode(initialMode);
 
   const launch3D = () =>

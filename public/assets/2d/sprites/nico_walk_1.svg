@@ -1,0 +1,27 @@
+﻿<svg shape-rendering="crispEdges" xmlns="http://www.w3.org/2000/svg" width="256" height="320" viewBox="0 0 256 320">
+  <ellipse cx="128" cy="298" rx="76" ry="14" fill="#0b132b" opacity=".34"/>
+  <!-- short boots and warm trousers -->
+  <path d="M78 226h34v48q0 15-11 23H70q-10-7-3-18l11-13zm59 0h34l18 44q7 16-6 26h-28q-14-8-13-24z" fill="#263856" stroke="#17213a" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M76 278q22-8 47 0 8 13-4 22H77q-13-8-1-22zm91-3q18-4 30 8 4 12-8 17h-34q-9-9 12-25z" fill="#a84d57" stroke="#17213a" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M78 288h34m53-3h18" stroke="#d1817a" stroke-width="5" stroke-linecap="round"/>
+  <!-- winter coat -->
+  <path d="M72 148q56-27 112 0l18 91q-74 32-150 0z" fill="#263a5d" stroke="#17213a" stroke-width="9" stroke-linejoin="round"/>
+  <path d="M82 158q46-20 92 0l13 78q-57 22-118 0z" fill="#354c73"/>
+  <path d="M64 168q-28 11-35 42l15 16 34-28m100-28q27 8 34 39l-13 16-29-28" fill="#263a5d" stroke="#17213a" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="47" cy="226" r="15" fill="#e7b996" stroke="#7a5352" stroke-width="5"/><circle cx="195" cy="222" r="15" fill="#e7b996" stroke="#7a5352" stroke-width="5"/>
+  <!-- red scarf wrapping the neck and trailing behind -->
+  <path d="M69 157q58 18 119 0l-5 30q-52 20-110 1z" fill="#ba4c57" stroke="#17213a" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M77 166q46 14 100 0" fill="none" stroke="#e17978" stroke-width="6" stroke-linecap="round"/>
+  <path d="M74 175q-29 18-33 58l-18 32q-7 14 5 22l17-9 8 13 17-18 12-44z" fill="#a94351" stroke="#17213a" stroke-width="7" stroke-linejoin="round"/>
+  <path d="M37 269l7 11 10-13 9 11 12-15" fill="none" stroke="#d56d74" stroke-width="5" stroke-linejoin="round"/>
+  <path d="M85 194q-8 16 1 28 19 11 40 8l4-27zm88 0q8 16-2 28-19 11-42 8l-3-27z" fill="#b84d58" stroke="#17213a" stroke-width="6" stroke-linejoin="round"/>
+  <!-- oversized chibi face -->
+  <ellipse cx="128" cy="106" rx="68" ry="75" fill="#eec09d" stroke="#714d4c" stroke-width="8"/>
+  <path d="M62 111q-10-49 26-76 36-28 77-4 39 23 28 77-17-5-27-31-18 20-46 18-31-1-45-18-3 22-13 34z" fill="#151e3b" stroke="#17213a" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M69 86q9-32 38-39 6 23 24 30 27-1 43-28 17 12 23 39-18-8-27-28-18 20-44 19-30-1-49-17-2 15-8 24z" fill="#263b64"/>
+  <path d="M87 123q13-12 25 0m34 0q13-12 25 0" fill="none" stroke="#17213a" stroke-width="7" stroke-linecap="round"/>
+  <path d="M112 147q16 17 32 0" fill="none" stroke="#9b5053" stroke-width="6" stroke-linecap="round"/>
+  <ellipse cx="82" cy="145" rx="13" ry="8" fill="#e58482" opacity=".72"/><ellipse cx="174" cy="145" rx="13" ry="8" fill="#e58482" opacity=".72"/>
+</svg>
+
+
