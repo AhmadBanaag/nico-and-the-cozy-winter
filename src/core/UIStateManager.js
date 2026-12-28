@@ -39,6 +39,10 @@ class UIStateManager {
     return this._state;
   }
 
+  get mode() {
+    return this._activeMode;
+  }
+
   setMode(mode) {
     this._activeMode = mode === '2d' ? '2d' : '3d';
   }
@@ -145,6 +149,25 @@ class UIStateManager {
 
     await this._wait(80);
     this._setFade(false);
+  }
+
+  /**
+   * Locks UI input during the 2D -> 3D Freeze-and-Fold transition and
+   * seamlessly swaps active mode/HUD from 2D to 3D when complete.
+   */
+  beginDay5Transition(runTransitionFn) {
+    if (this._state !== UIState.PLAYING) return;
+    audioManager.stopMenuMusic();
+    this._state = UIState.LOADING_GAME;
+    this._syncVisibility(); // Immediately hides Hud2D while transition plays
+
+    runTransitionFn(() => {
+      this._activeMode = '3d';
+      this._state = UIState.PLAYING;
+      this._syncVisibility(); // Activates Hud3D
+      eventBus.emit('game:phase', { phase: 'playing3d' });
+      eventBus.emit('game:pause', { paused: false });
+    });
   }
 
   pauseGame() {

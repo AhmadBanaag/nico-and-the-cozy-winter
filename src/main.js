@@ -5,6 +5,7 @@ import './ui/styles/hud3d.css';
 import './ui/styles/endings.css';
 
 import { uiState } from './core/UIStateManager.js';
+import { eventBus } from './core/EventBus.js';
 import { SnowSystem } from './ui/SnowSystem.js';
 import { MainMenu } from './ui/MainMenu.js';
 import { SettingsMenu } from './ui/SettingsMenu.js';
@@ -15,6 +16,7 @@ import { ExitScreen } from './ui/ExitScreen.js';
 import { EndingOverlay } from './ui/EndingOverlay.js';
 import { start2D, pause2D, resume2D, stop2D } from './game2d/index.js';
 import { start3D, pause3D, resume3D, stop3D } from './game3d/index.js';
+import { FreezeFoldTransition } from './game3d/Transition.js';
 
 function bootstrap() {
   const gameplayLayer = document.getElementById('gameplay-layer');
@@ -30,6 +32,7 @@ function bootstrap() {
   const hud3d = new Hud3D(uiLayer);
   const exitScreen = new ExitScreen(uiLayer);
   const endingOverlay = new EndingOverlay(uiLayer);
+  const transition = new FreezeFoldTransition();
 
   uiState.registerScreens({
     snow,
@@ -41,35 +44,62 @@ function bootstrap() {
     exitScreen,
   });
 
-  // Default PLAY goes straight into the Phase 3 PSX 3D Forest; ?mode=2d remains available for 2D integration testing
+  // Maintain current PLAY flow (3D PSX Forest by default; ?mode=2d starts in 2D to test Days 1–4 -> Day 5 transition)
   const params = new URLSearchParams(window.location.search);
-  const mode = params.get('mode') === '2d' ? '2d' : '3d';
-  uiState.setMode(mode);
+  const initialMode = params.get('mode') === '2d' ? '2d' : '3d';
+  uiState.setMode(initialMode);
 
-  if (mode === '2d') {
-    uiState.registerGameplayHooks({
-      start: () => start2D(gameplayLayer),
-      pause: () => pause2D(),
-      resume: () => resume2D(),
-      stop: () => stop2D(),
+  const launch3D = () =>
+    start3D(gameplayLayer, {
+      endingOverlay,
+      onReturnToMainMenu: () => uiState.showMainMenu(),
+      onUnexpectedUnlock: () => {
+        if (uiState.state === 'PLAYING') {
+          uiState.pauseGame();
+        }
+      },
     });
-  } else {
-    uiState.registerGameplayHooks({
-      start: () =>
-        start3D(gameplayLayer, {
-          endingOverlay,
-          onReturnToMainMenu: () => uiState.showMainMenu(),
-          onUnexpectedUnlock: () => {
-            if (uiState.state === 'PLAYING') {
-              uiState.pauseGame();
-            }
-          },
-        }),
-      pause: () => pause3D(),
-      resume: () => resume3D(),
-      stop: () => stop3D(),
+
+  // Dynamic gameplay hooks route automatically to whichever half (2D or 3D) is currently active
+  uiState.registerGameplayHooks({
+    start: () => {
+      uiState.setMode(initialMode);
+      if (uiState.mode === '2d') {
+        start2D(gameplayLayer);
+      } else {
+        launch3D();
+      }
+    },
+    pause: () => (uiState.mode === '2d' ? pause2D() : pause3D()),
+    resume: () => (uiState.mode === '2d' ? resume2D() : resume3D()),
+    stop: () => {
+      transition.abort();
+      stop2D();
+      stop3D();
+      uiState.setMode(initialMode);
+    },
+  });
+
+  // Bridge for Team Member 1: emit `eventBus.emit('game:triggerDay5', { sourceCanvas })`
+  // at the end of Day 4 to trigger the 2D -> 3D Freeze-and-Fold Transition into the PSX forest.
+  eventBus.on('game:triggerDay5', ({ sourceCanvas } = {}) => {
+    if (transition.active || uiState.mode !== '2d') return;
+
+    const canvasToFreeze = sourceCanvas || gameplayLayer.querySelector('canvas');
+    uiState.beginDay5Transition((completeHandoff) => {
+      pause2D();
+      transition.play(gameplayLayer, canvasToFreeze, {
+        onMidpoint: () => {
+          stop2D();
+        },
+        onComplete: () => {
+          stop2D();
+          launch3D();
+          completeHandoff();
+        },
+      });
     });
-  }
+  });
 
   uiState.showMainMenu();
 }

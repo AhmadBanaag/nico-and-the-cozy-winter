@@ -67,6 +67,12 @@ function handleKeyDown(e) {
   const k = e.key.toLowerCase();
   keys.add(k);
 
+  // Quick test shortcut in ?mode=2d to preview the Day 4 -> Day 5 Freeze-and-Fold Transition
+  if (k === '5' && !e.repeat) {
+    eventBus.emit('game:triggerDay5', { sourceCanvas: canvas });
+    return;
+  }
+
   if (k === 'e' && state.nearLogIndex !== -1) {
     const log = state.logs[state.nearLogIndex];
     if (log && !log.collected) {
@@ -232,7 +238,7 @@ function render() {
   ctx.fillStyle = 'rgba(236, 244, 255, 0.65)';
   ctx.font = '500 13px Fredoka, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText('WASD to move · E near logs · Esc to Pause', w * 0.5, 28);
+  ctx.fillText('WASD Move · E Gather · [5] Trigger Day 5 Transition · Esc Pause', w * 0.5, 28);
 }
 
 function loop(now) {
@@ -297,7 +303,7 @@ export function stop2D() {
   window.removeEventListener('keydown', handleKeyDown);
   window.removeEventListener('keyup', handleKeyUp);
   if (canvas && canvas.parentElement) {
-    canvas.parentElement.innerHTML = '';
+    canvas.parentElement.removeChild(canvas);
   }
   canvas = null;
   ctx = null;
