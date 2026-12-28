@@ -405,7 +405,7 @@ export class PsxRenderer {
     };
 
     mat.customProgramCacheKey = () =>
-      `psx_lambert_${Boolean(params.map)}_${Boolean(params.flatShading)}`;
+      `psx_phong_${Boolean(params.map)}_${Boolean(params.flatShading)}_${Boolean(params.vertexColors)}`;
 
     return mat;
   }

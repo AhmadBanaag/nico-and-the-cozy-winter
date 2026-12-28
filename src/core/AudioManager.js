@@ -51,6 +51,21 @@ class AudioManager {
     }
   }
 
+  getContext() {
+    this.unlock();
+    return this._ctx;
+  }
+
+  getSfxNode() {
+    this.unlock();
+    return this._sfxGain;
+  }
+
+  getMusicNode() {
+    this.unlock();
+    return this._musicGain;
+  }
+
   _applyVolumes(s) {
     if (!this._ctx) return;
     const now = this._ctx.currentTime;

@@ -4,19 +4,23 @@ import { PlayerController } from './PlayerController.js';
 import { SurvivalSystems } from './SurvivalSystems.js';
 import { Footprints } from './Footprints.js';
 import { Collectibles } from './Collectibles.js';
+import { HorrorAudio } from './HorrorAudio.js';
+import { StalkerAI } from './StalkerAI.js';
 import { audioManager } from '../core/AudioManager.js';
 import { eventBus } from '../core/EventBus.js';
 
 /**
- * 3D PSX Forest Session Controller (Phases 3 & 4).
+ * 3D PSX Forest Session Controller (Phases 3–5).
  *
  * Orchestrates a single active instance of:
- *  - PsxRenderer (low-res PS1 pipeline + flashlight)
- *  - ForestWorld (endless looping pines + subtle shifts)
- *  - PlayerController (Pointer Lock, walk/run, head-bob, tree collision)
- *  - SurvivalSystems (flashlight cold drain, warmth/frost/breath, hidden cabin distance)
- *  - Footprints (fading snow prints + creepy second set)
+ *  - PsxRenderer (low-res PS1 pipeline + flashlight + floating warming mittens)
+ *  - ForestWorld (endless looping pines, forest details, night sky, subtle shifts)
+ *  - PlayerController (Pointer Lock, walk/run, head-bob, cold shiver, tree collision)
+ *  - SurvivalSystems (flashlight drain, warmth/frost/breath, Hold [H], cabin distance)
+ *  - Footprints (mirrored fading boot prints + creepy second set)
  *  - Collectibles (4 optional memory items)
+ *  - HorrorAudio (spatial 3D HRTF cues, distorted cozy wind echo, sudden silence)
+ *  - StalkerAI (stalker.glb + Stages 1–4 encounter loop + 8-bit hints)
  */
 
 let psxRenderer = null;
@@ -25,8 +29,11 @@ let player = null;
 let survival = null;
 let footprints = null;
 let collectibles = null;
+let horrorAudio = null;
+let stalker = null;
 let lockHintEl = null;
 let introHintTimer = null;
+let captureResetTimer = null;
 
 let rafId = null;
 let running = false;
@@ -84,6 +91,15 @@ function loop(now) {
       elapsedSec,
     );
 
+    horrorAudio?.updateListener(psxRenderer.camera, dt);
+    stalker?.update(
+      dt,
+      playerState,
+      forwardDir,
+      survival ? survival.getState() : null,
+      elapsedSec,
+    );
+
     // Animate flashlight dip/sway + floating PSX mittens alternating over-under rub
     psxRenderer.updateWarmHands(
       survival ? survival.handRaise : 0,
@@ -121,6 +137,28 @@ export function start3D(containerEl, { onUnexpectedUnlock } = {}) {
   survival = new SurvivalSystems(psxRenderer);
   footprints = new Footprints(psxRenderer);
   collectibles = new Collectibles(psxRenderer);
+  horrorAudio = new HorrorAudio();
+  stalker = new StalkerAI(psxRenderer, horrorAudio, {
+    onCaptured: () => {
+      // Phase 5 capture hook (Phase 6 expands this into full Bad Ending + door knock + spawn shift)
+      const fadeEl = document.getElementById('screen-fade');
+      fadeEl?.classList.add('is-active');
+      player?.setEnabled(false);
+      captureResetTimer = window.setTimeout(() => {
+        if (!running) return;
+        player.position.set(0, 1.62, 0);
+        survival.warmth = 1.0;
+        survival.battery = 1.0;
+        stalker?.reset(24.0);
+        player?.setEnabled(true);
+        fadeEl?.classList.remove('is-active');
+        eventBus.emit('hud3d:dialogue', {
+          text: "I'm back where I started...",
+          durationMs: 4200,
+        });
+      }, 1500);
+    },
+  });
 
   player = new PlayerController(psxRenderer.camera, psxRenderer.canvas, forestWorld, {
     onStep: (isRunning) => {
@@ -171,6 +209,8 @@ export function pause3D() {
   player?.releaseLock();
   survival?.setEnabled(false);
   collectibles?.setEnabled(false);
+  stalker?.setEnabled(false);
+  horrorAudio?.setPaused(true);
   audioManager.setForestWindMuted(true);
   updateLockHint();
 }
@@ -183,6 +223,8 @@ export function resume3D() {
   player?.requestLock();
   survival?.setEnabled(true);
   collectibles?.setEnabled(true);
+  stalker?.setEnabled(true);
+  horrorAudio?.setPaused(false);
   audioManager.setForestWindMuted(false);
   updateLockHint();
 }
@@ -196,6 +238,11 @@ export function stop3D() {
     introHintTimer = null;
   }
 
+  if (captureResetTimer) {
+    window.clearTimeout(captureResetTimer);
+    captureResetTimer = null;
+  }
+
   if (rafId) {
     cancelAnimationFrame(rafId);
     rafId = null;
@@ -203,6 +250,8 @@ export function stop3D() {
 
   audioManager.stopForestWind();
 
+  stalker?.dispose();
+  horrorAudio?.dispose();
   collectibles?.dispose();
   footprints?.dispose();
   survival?.dispose();
@@ -214,6 +263,8 @@ export function stop3D() {
     lockHintEl.parentElement.removeChild(lockHintEl);
   }
 
+  stalker = null;
+  horrorAudio = null;
   collectibles = null;
   footprints = null;
   survival = null;
