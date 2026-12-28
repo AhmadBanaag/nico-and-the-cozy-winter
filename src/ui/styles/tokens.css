@@ -1,0 +1,182 @@
+/* ==========================================================================
+   Nico and the Cozy Winter — Design Tokens
+   Derived directly from the illustrated winter-night reference artwork.
+   ========================================================================== */
+
+:root {
+  /* Typography */
+  --font-storybook: 'Fredoka', 'Nunito', 'Quicksand', 'Comic Sans MS', 'Segoe UI Rounded', system-ui, sans-serif;
+
+  /* Night Sky & Snow Palette */
+  --sky-deep: #111b36;
+  --sky-mid: #1c2c57;
+  --sky-glow: #2a4078;
+  --snow-bright: #eef5ff;
+  --snow-mid: #c8dcf4;
+  --snow-shadow: #8fa9cf;
+
+  /* Warm Cabin & Lantern Accents */
+  --cream-text: #f7ecda;
+  --cream-bright: #fff8eb;
+  --lantern-gold: #ffbe55;
+  --lantern-soft: rgba(255, 198, 92, 0.42);
+  --scarf-red: #b53a38;
+
+  /* Carved Wood Palette */
+  --wood-light: #765344;
+  --wood-base: #5c3f34;
+  --wood-dark: #452e26;
+  --wood-outline: #2a1a15;
+  --wood-grain: rgba(34, 18, 12, 0.28);
+
+  /* HUD 2D Cozy Dark-Slate Wood Frame */
+  --hud-bg: rgba(20, 29, 52, 0.86);
+  --hud-border: #6f86a8;
+  --hud-border-outer: #151e34;
+  --hud-slot-bg: rgba(15, 22, 41, 0.78);
+
+  /* Shadows & Radii */
+  --shadow-sign: 0 10px 26px rgba(9, 14, 30, 0.58);
+  --shadow-btn: 0 6px 16px rgba(9, 14, 30, 0.52);
+  --ease-cozy: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #0b1124;
+  font-family: var(--font-storybook);
+  color: var(--cream-text);
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+#viewport-frame {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at center, #141f3d 0%, #090e1d 100%);
+}
+
+#game-root {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--sky-deep);
+  box-shadow: 0 0 60px rgba(0, 0, 0, 0.75);
+}
+
+/* Gameplay Host Layer */
+#gameplay-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+
+/* Illustrated Menu Background Layer */
+#menu-bg-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.45s var(--ease-cozy);
+}
+
+#menu-bg-layer.is-visible {
+  opacity: 1;
+}
+
+.menu-bg-art {
+  position: absolute;
+  inset: -1%;
+  background: url('/assets/ui/menu-bg.jpg') center center / cover no-repeat;
+  filter: saturate(1.03);
+  transform-origin: center;
+}
+
+/* Warm Animated Lantern & Cabin Glows */
+.lantern-glow {
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  animation: lanternPulse 4.2s ease-in-out infinite;
+}
+
+.lantern-glow--post {
+  left: 4%;
+  top: 28%;
+  width: 16vw;
+  height: 16vw;
+  background: radial-gradient(circle, rgba(255, 198, 92, 0.34) 0%, rgba(255, 170, 60, 0.08) 48%, transparent 72%);
+}
+
+.lantern-glow--cabin {
+  right: 12%;
+  top: 44%;
+  width: 24vw;
+  height: 18vw;
+  animation-delay: -1.8s;
+  background: radial-gradient(circle, rgba(255, 204, 102, 0.22) 0%, rgba(255, 174, 70, 0.06) 52%, transparent 74%);
+}
+
+.moon-glow {
+  position: absolute;
+  right: 13%;
+  top: 0%;
+  width: 18vw;
+  height: 18vw;
+  border-radius: 50%;
+  pointer-events: none;
+  mix-blend-mode: screen;
+  background: radial-gradient(circle, rgba(240, 232, 208, 0.2) 0%, rgba(190, 212, 255, 0.05) 55%, transparent 75%);
+}
+
+@keyframes lanternPulse {
+  0%, 100% {
+    opacity: 0.78;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+/* Dual-Layer Snow Canvases */
+.snow-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.snow-canvas--bg {
+  z-index: 3;
+}
+
+#ui-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+}
+
+.snow-canvas--fg {
+  z-index: 5;
+}

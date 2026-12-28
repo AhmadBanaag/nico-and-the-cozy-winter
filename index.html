@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nico and the Cozy Winter</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Fredoka:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <div id="viewport-frame">
+      <div id="game-root" data-resolution="native">
+        <!-- Layer 1: Gameplay Canvas Host (2D Top-Down or 3D Night) -->
+        <div id="gameplay-layer" aria-label="Game World"></div>
+
+        <!-- Layer 2: Illustrated Cozy Winter Background (Menu / Settings / Exit) -->
+        <div id="menu-bg-layer" class="is-visible">
+          <div class="menu-bg-art" role="img" aria-label="Cozy snowy winter night cabin with Nico, rabbit, and snowman"></div>
+          <div class="lantern-glow lantern-glow--post" aria-hidden="true"></div>
+          <div class="lantern-glow lantern-glow--cabin" aria-hidden="true"></div>
+          <div class="moon-glow" aria-hidden="true"></div>
+        </div>
+
+        <!-- Layer 3: Background Snow Particles (behind UI panels/buttons) -->
+        <canvas id="snow-canvas-bg" class="snow-canvas snow-canvas--bg" aria-hidden="true"></canvas>
+
+        <!-- Layer 4: Modular UI Overlay Root -->
+        <div id="ui-layer"></div>
+
+        <!-- Layer 5: Foreground Snow Particles (gentle depth in front of UI, pointer-events: none) -->
+        <canvas id="snow-canvas-fg" class="snow-canvas snow-canvas--fg" aria-hidden="true"></canvas>
+      </div>
+    </div>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

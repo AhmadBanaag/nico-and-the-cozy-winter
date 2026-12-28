@@ -1,0 +1,490 @@
+/* ==========================================================================
+   Wooden Storybook UI Components (Main Menu, Settings, Pause, Exit)
+   ========================================================================== */
+
+.ui-screen {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.28s var(--ease-cozy), visibility 0.28s var(--ease-cozy);
+}
+
+.ui-screen.is-visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+/* --------------------------------------------------------------------------
+   MAIN MENU LAYOUT — Mirrors Reference Image Composition
+   -------------------------------------------------------------------------- */
+.main-menu {
+  padding: clamp(18px, 3.2vh, 42px) 24px clamp(26px, 5.5vh, 64px);
+  justify-content: space-between;
+}
+
+/* Wooden Title Signboard */
+.title-signboard {
+  position: relative;
+  width: min(560px, 52vw);
+  min-width: 300px;
+  margin-top: clamp(4px, 1vh, 14px);
+  filter: drop-shadow(0 10px 18px rgba(10, 14, 30, 0.58));
+  animation: signFloat 6s ease-in-out infinite;
+}
+
+.title-signboard svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+@keyframes signFloat {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+/* Main Menu Button Stack (Positioned in lower-center snowy clearing) */
+.main-menu__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: clamp(10px, 1.8vh, 16px);
+  margin-bottom: clamp(8px, 3vh, 32px);
+}
+
+/* --------------------------------------------------------------------------
+   WOODEN PLANK BUTTON (Shared across Main Menu, Settings, Pause)
+   -------------------------------------------------------------------------- */
+.wood-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  min-width: clamp(210px, 21vw, 276px);
+  padding: 14px 28px 13px;
+  border: 3px solid var(--wood-outline);
+  border-radius: 16px 19px 15px 18px / 18px 15px 19px 16px;
+  background:
+    repeating-linear-gradient(
+      178deg,
+      transparent 0px,
+      transparent 9px,
+      var(--wood-grain) 9px,
+      var(--wood-grain) 11px
+    ),
+    linear-gradient(180deg, var(--wood-light) 0%, var(--wood-base) 54%, var(--wood-dark) 100%);
+  color: var(--cream-text);
+  font-family: var(--font-storybook);
+  font-size: clamp(1.15rem, 1.8vw, 1.55rem);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  text-shadow: 0 2px 0 var(--wood-outline), 0 3px 6px rgba(0, 0, 0, 0.45);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 232, 200, 0.22),
+    inset 0 -4px 0 rgba(30, 16, 11, 0.45),
+    var(--shadow-btn);
+  cursor: pointer;
+  outline: none;
+  transition:
+    transform 0.18s var(--ease-cozy),
+    box-shadow 0.2s var(--ease-cozy),
+    filter 0.2s var(--ease-cozy);
+}
+
+/* Snow resting along the top edge of each wooden button */
+.wood-btn::before {
+  content: '';
+  position: absolute;
+  top: -7px;
+  left: 10px;
+  right: 10px;
+  height: 13px;
+  background: linear-gradient(180deg, #ffffff 0%, var(--snow-bright) 55%, var(--snow-mid) 100%);
+  border: 2.5px solid var(--wood-outline);
+  border-bottom-width: 2px;
+  border-radius: 14px 18px 10px 12px / 10px 11px 6px 7px;
+  box-shadow: inset 0 -2px 0 var(--snow-shadow);
+  pointer-events: none;
+}
+
+.wood-btn--primary {
+  min-width: clamp(232px, 23.5vw, 304px);
+  padding: 16px 32px 15px;
+  font-size: clamp(1.35rem, 2.2vw, 1.85rem);
+}
+
+.wood-btn--compact {
+  min-width: 118px;
+  padding: 10px 18px 9px;
+  font-size: 0.96rem;
+}
+
+.wood-btn__flake {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  opacity: 0.92;
+  transition: transform 0.35s var(--ease-cozy);
+}
+
+.wood-btn:hover,
+.wood-btn:focus-visible {
+  transform: translateY(-2px) scale(1.045);
+  filter: brightness(1.1);
+  color: var(--cream-bright);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 240, 210, 0.36),
+    inset 0 -4px 0 rgba(30, 16, 11, 0.45),
+    0 0 18px rgba(255, 198, 92, 0.42),
+    0 10px 22px rgba(9, 14, 30, 0.62);
+}
+
+.wood-btn:hover .wood-btn__flake,
+.wood-btn:focus-visible .wood-btn__flake {
+  transform: rotate(35deg) scale(1.08);
+}
+
+.wood-btn:active {
+  transform: translateY(1px) scale(0.985);
+  filter: brightness(0.96);
+}
+
+/* --------------------------------------------------------------------------
+   WOODEN MODAL PANEL (Settings, Pause, Exit)
+   -------------------------------------------------------------------------- */
+.modal-backdrop {
+  justify-content: center;
+  padding: 24px;
+  background: rgba(11, 17, 36, 0.56);
+  backdrop-filter: blur(4px);
+}
+
+.wood-panel {
+  position: relative;
+  width: min(640px, 92vw);
+  max-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  padding: 34px 32px 26px;
+  border: 4px solid var(--wood-outline);
+  border-radius: 22px 26px 20px 24px / 24px 20px 26px 22px;
+  background:
+    repeating-linear-gradient(
+      179deg,
+      transparent 0px,
+      transparent 22px,
+      rgba(28, 15, 10, 0.22) 22px,
+      rgba(28, 15, 10, 0.22) 25px
+    ),
+    linear-gradient(180deg, #69493d 0%, var(--wood-base) 45%, #462f26 100%);
+  box-shadow:
+    inset 0 3px 0 rgba(255, 232, 200, 0.2),
+    inset 0 -6px 0 rgba(26, 14, 9, 0.48),
+    0 18px 46px rgba(6, 10, 24, 0.72);
+  transform: translateY(10px) scale(0.97);
+  transition: transform 0.26s var(--ease-cozy);
+}
+
+.ui-screen.is-visible .wood-panel {
+  transform: translateY(0) scale(1);
+}
+
+/* Snow cap across top of wooden modal panel */
+.wood-panel::before {
+  content: '';
+  position: absolute;
+  top: -11px;
+  left: 18px;
+  right: 18px;
+  height: 20px;
+  background: linear-gradient(180deg, #ffffff 0%, var(--snow-bright) 58%, var(--snow-mid) 100%);
+  border: 3px solid var(--wood-outline);
+  border-radius: 18px 24px 12px 15px / 14px 16px 8px 9px;
+  box-shadow: inset 0 -3px 0 var(--snow-shadow);
+  pointer-events: none;
+}
+
+.wood-panel--narrow {
+  width: min(420px, 90vw);
+  text-align: center;
+}
+
+.wood-panel__header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.wood-panel__title {
+  font-size: clamp(1.5rem, 2.6vw, 2rem);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--cream-bright);
+  text-shadow: 0 3px 0 var(--wood-outline);
+}
+
+.wood-panel__body {
+  overflow-y: auto;
+  padding-right: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.wood-panel__body::-webkit-scrollbar {
+  width: 8px;
+}
+.wood-panel__body::-webkit-scrollbar-track {
+  background: rgba(26, 14, 9, 0.35);
+  border-radius: 8px;
+}
+.wood-panel__body::-webkit-scrollbar-thumb {
+  background: rgba(247, 236, 218, 0.35);
+  border-radius: 8px;
+}
+
+.wood-panel__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 22px;
+  padding-top: 16px;
+  border-top: 2px solid rgba(42, 26, 21, 0.55);
+  flex-wrap: wrap;
+}
+
+/* --------------------------------------------------------------------------
+   SETTINGS CONTROLS (Wooden Sliders, Selects, Toggles, Keybinds)
+   -------------------------------------------------------------------------- */
+.settings-group {
+  background: rgba(34, 20, 15, 0.34);
+  border: 2px solid rgba(42, 26, 21, 0.72);
+  border-radius: 14px;
+  padding: 11px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+
+.settings-group__heading {
+  font-size: 0.92rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--lantern-gold);
+  text-shadow: 0 1px 0 var(--wood-outline);
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.setting-row__label {
+  font-size: 1rem;
+  font-weight: 500;
+  color: var(--cream-text);
+  min-width: 145px;
+}
+
+.setting-row__control {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 12px;
+}
+
+.setting-row__value {
+  min-width: 48px;
+  text-align: right;
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--cream-bright);
+}
+
+/* Custom Wooden Range Slider */
+.wood-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  flex: 1;
+  max-width: 240px;
+  height: 12px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #2c1b15 0%, #3e2820 100%);
+  border: 2px solid var(--wood-outline);
+  outline: none;
+  cursor: pointer;
+}
+
+.wood-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, var(--snow-bright) 55%, var(--snow-shadow) 100%);
+  border: 2.5px solid var(--wood-outline);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+  transition: transform 0.14s var(--ease-cozy);
+}
+
+.wood-slider::-webkit-slider-thumb:hover {
+  transform: scale(1.14);
+}
+
+.wood-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ffffff 0%, var(--snow-bright) 55%, var(--snow-shadow) 100%);
+  border: 2.5px solid var(--wood-outline);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  cursor: pointer;
+}
+
+/* Wooden Select & Toggle */
+.wood-select {
+  padding: 7px 14px;
+  border: 2.5px solid var(--wood-outline);
+  border-radius: 10px;
+  background: #3d2820;
+  color: var(--cream-bright);
+  font-family: var(--font-storybook);
+  font-size: 0.95rem;
+  font-weight: 500;
+  cursor: pointer;
+  outline: none;
+}
+
+.wood-select:focus-visible {
+  box-shadow: 0 0 0 2px var(--lantern-gold);
+}
+
+.wood-toggle {
+  position: relative;
+  width: 56px;
+  height: 28px;
+  border: 2.5px solid var(--wood-outline);
+  border-radius: 999px;
+  background: #36221b;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+
+.wood-toggle[aria-checked='true'] {
+  background: #4e7a52;
+}
+
+.wood-toggle__knob {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: var(--snow-bright);
+  border: 2px solid var(--wood-outline);
+  transition: transform 0.2s var(--ease-cozy);
+}
+
+.wood-toggle[aria-checked='true'] .wood-toggle__knob {
+  transform: translateX(26px);
+}
+
+/* Keybindings Display */
+.keybind-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 8px 14px;
+}
+
+.keybind-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: rgba(24, 14, 10, 0.36);
+  font-size: 0.9rem;
+}
+
+.keybind-cap {
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 2px solid var(--wood-outline);
+  background: var(--wood-light);
+  color: var(--cream-bright);
+  font-weight: 600;
+  font-size: 0.82rem;
+}
+
+/* Saved Toast Feedback */
+.settings-toast {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #b7f0b1;
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.settings-toast.is-shown {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+/* Pause Menu Stack */
+.pause-menu__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+  margin-top: 6px;
+}
+
+.exit-screen__copy {
+  font-size: 1.05rem;
+  line-height: 1.55;
+  color: var(--cream-text);
+  margin-bottom: 22px;
+}
+
+@media (max-width: 640px) {
+  .title-signboard {
+    width: 86vw;
+  }
+  .wood-panel {
+    padding: 28px 18px 20px;
+  }
+  .setting-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .setting-row__control {
+    justify-content: space-between;
+  }
+  .wood-panel__footer {
+    justify-content: center;
+  }
+}
