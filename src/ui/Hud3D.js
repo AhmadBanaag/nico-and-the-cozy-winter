@@ -1,7 +1,7 @@
 import { eventBus } from '../core/EventBus.js';
 
-const FROST_W = 320;
-const FROST_H = 180;
+const FROST_W = 480;
+const FROST_H = 270;
 const BAYER_4X4 = [
   [0, 8, 2, 10],
   [12, 4, 14, 6],
@@ -87,8 +87,8 @@ export class Hud3D {
   }
 
   /**
-   * Option C: Renders a crisp 4x4 Bayer ordered-dithered PS1 frost rim
-   * around the screen edges, quantized into smooth steps for zero CPU waste.
+   * Fine 1px PSX Frost: soft icy edge underlay + 1x1 Bayer micro-stipple
+   * (4x finer than the blocky 2x2 version while preserving the PS1 look).
    */
   _renderDitheredFrost(warmth) {
     const chill = Math.max(0, Math.min(1, 1 - warmth));
@@ -102,24 +102,51 @@ export class Hud3D {
     if (step === 0) return;
 
     const strength = step / 28;
-    for (let y = 0; y < FROST_H; y += 2) {
-      for (let x = 0; x < FROST_W; x += 2) {
-        const nx = (x - FROST_W * 0.5) / (FROST_W * 0.5);
-        const ny = (y - FROST_H * 0.5) / (FROST_H * 0.5);
-        const dist = Math.hypot(nx, ny);
-        const edge = Math.max(0, (dist - (1.08 - strength * 0.48)) / 0.56);
+
+    // Soft icy translucent rim underlay
+    const grad = ctx.createRadialGradient(
+      FROST_W * 0.5,
+      FROST_H * 0.5,
+      FROST_H * (0.50 - strength * 0.16),
+      FROST_W * 0.5,
+      FROST_H * 0.5,
+      FROST_W * 0.62,
+    );
+    grad.addColorStop(0, 'rgba(170, 210, 248, 0)');
+    grad.addColorStop(0.75, `rgba(150, 196, 242, ${(strength * 0.20).toFixed(2)})`);
+    grad.addColorStop(1, `rgba(215, 236, 255, ${(strength * 0.54).toFixed(2)})`);
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, FROST_W, FROST_H);
+
+    // Crisp 1px Bayer micro-stipple
+    const img = ctx.getImageData(0, 0, FROST_W, FROST_H);
+    const data = img.data;
+    const halfW = FROST_W * 0.5;
+    const halfH = FROST_H * 0.5;
+
+    for (let y = 0; y < FROST_H; y++) {
+      const ny = (y - halfH) / halfH;
+      const nySq = ny * ny;
+      const bayerRow = BAYER_4X4[y & 3];
+      const rowOffset = y * FROST_W;
+
+      for (let x = 0; x < FROST_W; x++) {
+        const nx = (x - halfW) / halfW;
+        const dist = Math.sqrt(nx * nx + nySq);
+        const edge = (dist - (1.04 - strength * 0.42)) / 0.54;
         if (edge <= 0) continue;
 
-        const threshold = (BAYER_4X4[(y >> 1) & 3][(x >> 1) & 3] + 0.5) / 16;
-        if (edge * strength > threshold) {
-          ctx.fillStyle =
-            edge > 0.72
-              ? 'rgba(220, 238, 255, 0.82)'
-              : 'rgba(148, 192, 238, 0.58)';
-          ctx.fillRect(x, y, 2, 2);
+        const th = (bayerRow[x & 3] + 0.5) / 16;
+        if (edge * strength > th) {
+          const idx = (rowOffset + x) * 4;
+          data[idx] = 225;
+          data[idx + 1] = 240;
+          data[idx + 2] = 255;
+          data[idx + 3] = Math.min(255, data[idx + 3] + Math.floor(edge * strength * 145));
         }
       }
     }
+    ctx.putImageData(img, 0, 0);
   }
 
   _updateBreathVisual() {
