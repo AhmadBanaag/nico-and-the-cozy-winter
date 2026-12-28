@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Phase 6 — Uncanny Realistic Jumpscare & Neutral / True Ending Overlays
+   Phase 6 — Bad Ending Blackout & Cylindrical CRT CMD Terminal Endings
    ========================================================================== */
 
 .ending-layer {
@@ -16,6 +16,10 @@
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
+}
+
+.ending-layer.is-instant {
+  transition: none;
 }
 
 /* Bad Ending Blackout & Unanswered Knock (after 3D Jumpscare completes) */
@@ -45,59 +49,114 @@
   padding: 0 24px;
 }
 
-/* Neutral (Warm) & True (Goodbye) Epilogue Card */
-.epilogue-screen {
+/* Transition A: Sudden CRT TV Power-Off Collapse Overlay */
+.crt-snap-overlay {
   position: absolute;
   inset: 0;
+  z-index: 28;
+  background: #020306;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 24px;
-  padding: 32px;
-  text-align: center;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 1.1s ease;
 }
 
-.epilogue-screen.is-active {
+.crt-snap-overlay.is-running {
   opacity: 1;
   pointer-events: auto;
 }
 
-.epilogue-screen--neutral {
-  background: radial-gradient(circle at 50% 62%, rgba(255, 165, 72, 0.34) 0%, rgba(28, 16, 10, 0.94) 68%, #090605 100%);
+.crt-snap-line {
+  width: 100%;
+  height: 100%;
+  background: #fff5e2;
+  opacity: 0;
 }
 
-.epilogue-screen--true {
-  background: linear-gradient(180deg, rgba(46, 62, 98, 0.72) 0%, rgba(196, 134, 96, 0.62) 55%, rgba(255, 206, 148, 0.52) 100%);
+.crt-snap-overlay.is-running .crt-snap-line {
+  animation: crtPowerSnap 0.28s cubic-bezier(0.2, 0.9, 0.3, 1) forwards;
 }
 
-.epilogue-title {
-  font-family: 'Press Start 2P', 'Courier New', monospace;
-  font-size: clamp(16px, 2.4vw, 24px);
-  color: #fff6e5;
-  text-shadow: 3px 3px 0 #000000;
-  letter-spacing: 0.08em;
+@keyframes crtPowerSnap {
+  0%   { opacity: 0.96; transform: scaleY(1) scaleX(1); }
+  45%  { opacity: 1;    transform: scaleY(0.012) scaleX(1); }
+  85%  { opacity: 0.9;  transform: scaleY(0.008) scaleX(0.04); }
+  100% { opacity: 0;    transform: scaleY(0.002) scaleX(0); }
 }
 
-.epilogue-lines {
-  max-width: 600px;
-  padding: 18px 22px;
-  background: rgba(0, 0, 0, 0.84);
-  border: 2px solid #dcdcdc;
-  box-shadow: 0 0 0 2px #000000;
-  font-family: 'Press Start 2P', 'Courier New', monospace;
-  font-size: clamp(10px, 1.3vw, 13px);
-  line-height: 1.95;
-  color: #ffffff;
-  text-shadow: 2px 2px 0 #000000;
+/* Cylindrical CRT CMD Terminal Ending Screen */
+.cmd-ending-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 26;
+  background: #030407;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  opacity: 0;
+  pointer-events: none;
 }
 
-.epilogue-actions {
+.cmd-ending-screen.is-active {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cmd-crt-bezel {
+  position: relative;
+  width: min(900px, 94vw);
+  padding: 14px;
+  border-radius: 22px;
+  background: linear-gradient(145deg, #212738 0%, #0d111d 100%);
+  border: 3px solid #303a54;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.9), inset 0 2px 6px rgba(255, 255, 255, 0.08);
+}
+
+.cmd-crt-canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 860 / 540;
+  border-radius: 12px;
+  background: #040507;
+}
+
+.cmd-ending-actions {
+  position: absolute;
+  bottom: 34px;
+  left: 50%;
+  transform: translateX(-50%);
   display: flex;
   gap: 14px;
   flex-wrap: wrap;
   justify-content: center;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s ease;
+}
+
+.cmd-ending-actions.is-visible {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.cmd-term-btn {
+  background: rgba(5, 7, 12, 0.88);
+  color: #e8ecf4;
+  border: 1px solid #d4dcee;
+  padding: 8px 16px;
+  font-family: Consolas, 'Courier New', monospace;
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  cursor: pointer;
+  transition: background 0.14s ease, color 0.14s ease;
+}
+
+.cmd-term-btn:hover,
+.cmd-term-btn:focus-visible {
+  background: #e8ecf4;
+  color: #040507;
+  outline: none;
 }

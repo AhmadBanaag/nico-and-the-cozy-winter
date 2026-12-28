@@ -1,11 +1,12 @@
 import { audioManager } from '../core/AudioManager.js';
-import { SNOWFLAKE_SVG } from './icons.js';
 
 /**
  * Manages the Phase 6 Ending presentation screens:
  *  - Bad (Lost): Pure black screen + 3 unanswered wooden door knocks (runs right after 3D JumpscareSequence)
- *  - Neutral (Warm): Cozy fire return -> Day 1 loop (still sets two bowls)
- *  - True (Goodbye): Golden sunrise over pines -> Stalker shrinks -> Goodbye, Wren
+ *  - Neutral (Warm) & True (Goodbye):
+ *      Transition A (Sudden CRT Shut-Off Snap -> 0.5s pitch-black silence)
+ *      -> Hard cut into a WebGL Cylindrical CRT Classic CMD Terminal typing out
+ *         eerie memory-archive logs with backspace self-corrections and glitch tears.
  */
 export class EndingOverlay {
   constructor(mountEl) {
@@ -17,10 +18,16 @@ export class EndingOverlay {
       <div class="blackout-screen" data-blackout>
         <div class="blackout-text" data-blackout-text></div>
       </div>
-      <div class="epilogue-screen" data-epilogue>
-        <h2 class="epilogue-title" data-epilogue-title></h2>
-        <div class="epilogue-lines" data-epilogue-lines></div>
-        <div class="epilogue-actions" data-epilogue-actions></div>
+
+      <div class="crt-snap-overlay" data-crt-snap aria-hidden="true">
+        <div class="crt-snap-line"></div>
+      </div>
+
+      <div class="cmd-ending-screen" data-cmd-screen>
+        <div class="cmd-crt-bezel">
+          <canvas class="cmd-crt-canvas" data-cmd-canvas width="860" height="540"></canvas>
+          <div class="cmd-ending-actions" data-cmd-actions></div>
+        </div>
       </div>
     `;
 
@@ -28,12 +35,29 @@ export class EndingOverlay {
 
     this._blackoutEl = this._root.querySelector('[data-blackout]');
     this._blackoutTextEl = this._root.querySelector('[data-blackout-text]');
-    this._epilogueEl = this._root.querySelector('[data-epilogue]');
-    this._titleEl = this._root.querySelector('[data-epilogue-title]');
-    this._linesEl = this._root.querySelector('[data-epilogue-lines]');
-    this._actionsEl = this._root.querySelector('[data-epilogue-actions]');
+    this._crtSnapEl = this._root.querySelector('[data-crt-snap]');
+    this._cmdScreenEl = this._root.querySelector('[data-cmd-screen]');
+    this._cmdCanvas = this._root.querySelector('[data-cmd-canvas]');
+    this._cmdActionsEl = this._root.querySelector('[data-cmd-actions]');
 
     this._timers = [];
+    this._runToken = 0;
+    this._rafId = null;
+    this._lines = [];
+    this._glitchTimer = 0;
+
+    // Offscreen 2D canvas for crisp CMD terminal text rendering
+    this._srcCanvas = document.createElement('canvas');
+    this._srcCanvas.width = 860;
+    this._srcCanvas.height = 540;
+    this._sctx = this._srcCanvas.getContext('2d');
+
+    // Lazy WebGL Cylindrical CRT renderer state
+    this._gl = null;
+    this._glReady = false;
+    this._glTex = null;
+    this._uTime = null;
+    this._uGlitch = null;
   }
 
   _delay(ms, fn) {
@@ -42,14 +66,236 @@ export class EndingOverlay {
     return id;
   }
 
+  _sleep(ms) {
+    return new Promise((resolve) => this._delay(ms, resolve));
+  }
+
+  _playCrtPowerOffPop() {
+    try {
+      const ctx = audioManager.getContext();
+      if (!ctx || ctx.state !== 'running') return;
+      const out = audioManager.getBus('ui') || ctx.destination;
+      const now = ctx.currentTime;
+
+      // Short subtle cathode-ray shutoff thump + 40ms static snap
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(190, now);
+      osc.frequency.exponentialRampToValueAtTime(42, now + 0.14);
+      g.gain.setValueAtTime(0.28, now);
+      g.gain.exponentialRampToValueAtTime(0.001, now + 0.16);
+      osc.connect(g);
+      g.connect(out);
+      osc.start(now);
+      osc.stop(now + 0.17);
+
+      const nBuf = ctx.createBuffer(1, Math.floor(ctx.sampleRate * 0.055), ctx.sampleRate);
+      const data = nBuf.getChannelData(0);
+      for (let i = 0; i < data.length; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.014));
+      }
+      const nSrc = ctx.createBufferSource();
+      nSrc.buffer = nBuf;
+      const nGain = ctx.createGain();
+      nGain.gain.value = 0.22;
+      nSrc.connect(nGain);
+      nGain.connect(out);
+      nSrc.start(now);
+    } catch {
+      // Ignore audio errors if locked
+    }
+  }
+
+  _initCylindricalWebGL() {
+    if (this._glReady) return Boolean(this._gl);
+    this._glReady = true;
+    const gl = this._cmdCanvas.getContext('webgl');
+    if (!gl) return false;
+
+    const vs = `
+      attribute vec2 aPos;
+      varying vec2 vUv;
+      void main() {
+        vUv = aPos * 0.5 + 0.5;
+        gl_Position = vec4(aPos, 0.0, 1.0);
+      }
+    `;
+    const fs = `
+      precision mediump float;
+      varying vec2 vUv;
+      uniform sampler2D uTex;
+      uniform float uTime;
+      uniform float uGlitch;
+
+      float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+
+        // Cylindrical CRT glass projection
+        vec2 warped = vec2(
+          p.x * (1.0 + 0.22 * (p.y * p.y) + 0.07 * (p.x * p.x)),
+          p.y * (1.0 + 0.05 * (p.x * p.x) + 0.03 * (p.y * p.y))
+        );
+
+        vec2 corner = max(abs(warped) - vec2(0.89), 0.0) / 0.105;
+        if (abs(warped.x) > 0.995 || abs(warped.y) > 0.995 || dot(corner, corner) > 1.0) {
+          gl_FragColor = vec4(0.02, 0.025, 0.04, 1.0);
+          return;
+        }
+
+        vec2 uv = warped * 0.5 + 0.5;
+        uv.y = 1.0 - uv.y;
+
+        // Drifting VHS tracking bar + brief glitch tear on creepy self-corrections
+        float bandPos = fract(uTime * 0.13);
+        float inBand = smoothstep(0.02, 0.0, abs(uv.y - bandPos));
+        uv.x += sin(uv.y * 120.0 + uTime * 28.0) * (0.0022 * inBand + 0.009 * uGlitch);
+
+        float ca = 0.0020 * abs(p.x) + 0.004 * uGlitch;
+        float r = texture2D(uTex, vec2(clamp(uv.x + ca, 0.0, 1.0), uv.y)).r;
+        float g = texture2D(uTex, uv).g;
+        float b = texture2D(uTex, vec2(clamp(uv.x - ca, 0.0, 1.0), uv.y)).b;
+        vec3 col = vec3(r, g, b);
+
+        // Curved horizontal CRT scanlines
+        col *= 0.85 + 0.15 * sin(uv.y * 540.0 * 1.65);
+
+        // Faint static snow inside tracking bar
+        float snow = hash(vec2(floor(uv.x * 260.0), floor(uv.y * 200.0) + floor(uTime * 24.0)));
+        col += vec3(0.09, 0.11, 0.14) * inBand * step(0.68, snow);
+
+        // Cylindrical glass vignette + faint tube reflection
+        float vig = clamp(1.0 - 0.28 * (p.x * p.x) - 0.20 * (p.y * p.y), 0.28, 1.0);
+        float sheen = max(0.0, 1.0 - dot(p + vec2(0.45, -0.52), p + vec2(0.45, -0.52)) * 1.4) * 0.045;
+        col = col * vig + vec3(sheen);
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `;
+
+    const compile = (type, src) => {
+      const sh = gl.createShader(type);
+      gl.shaderSource(sh, src);
+      gl.compileShader(sh);
+      return sh;
+    };
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vs));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(prog);
+    gl.useProgram(prog);
+
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const loc = gl.getAttribLocation(prog, 'aPos');
+    gl.enableVertexAttribArray(loc);
+    gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+
+    const tex = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, tex);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+    this._gl = gl;
+    this._glTex = tex;
+    this._uTime = gl.getUniformLocation(prog, 'uTime');
+    this._uGlitch = gl.getUniformLocation(prog, 'uGlitch');
+    return true;
+  }
+
+  _redrawTerminalCanvas(now) {
+    const ctx = this._sctx;
+    const COLORS = {
+      text: '#e8ecf4',
+      dim: '#7b8496',
+      warn: '#e86868',
+      accent: '#f2cf8d',
+    };
+
+    ctx.fillStyle = '#040507';
+    ctx.fillRect(0, 0, 860, 540);
+
+    // Classic CMD title bar (inset cleanly for curved CRT glass)
+    ctx.fillStyle = '#161a22';
+    ctx.fillRect(28, 22, 804, 30);
+    ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+    ctx.strokeRect(28, 22, 804, 30);
+    ctx.font = 'bold 14px Consolas, "Courier New", monospace';
+    ctx.fillStyle = '#e8ecf4';
+    ctx.fillText('C:\\WINDOWS\\system32\\cmd.exe — NICO.EXE', 42, 42);
+    ctx.fillStyle = '#7b8496';
+    ctx.fillText('[SESSION_CLOSED]', 678, 42);
+
+    ctx.font = '16px Consolas, "Courier New", monospace';
+    let y = 84;
+    let lastX = 44;
+    let lastY = y;
+    for (const ln of this._lines) {
+      ctx.fillStyle = COLORS[ln.cls] || COLORS.text;
+      ctx.fillText(ln.text, 44, y);
+      lastX = 44 + ctx.measureText(ln.text).width + 3;
+      lastY = y;
+      y += 23;
+    }
+
+    // Blinking block cursor
+    if (Math.floor(now / 420) % 2 === 0) {
+      ctx.fillStyle = '#e8ecf4';
+      ctx.fillRect(lastX, lastY - 14, 10, 17);
+    }
+  }
+
+  _startRenderLoop() {
+    if (this._rafId) cancelAnimationFrame(this._rafId);
+    const hasGL = this._initCylindricalWebGL();
+    let prev = performance.now();
+
+    const loop = (now) => {
+      const dt = Math.min((now - prev) / 1000, 0.05);
+      prev = now;
+      this._glitchTimer = Math.max(0, this._glitchTimer - dt);
+
+      this._redrawTerminalCanvas(now);
+
+      if (hasGL && this._gl) {
+        const gl = this._gl;
+        gl.bindTexture(gl.TEXTURE_2D, this._glTex);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, this._srcCanvas);
+        gl.uniform1f(this._uTime, now * 0.001);
+        gl.uniform1f(this._uGlitch, this._glitchTimer > 0 ? 1.0 : 0.0);
+        gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      } else {
+        const fallback = this._cmdCanvas.getContext('2d');
+        fallback?.drawImage(this._srcCanvas, 0, 0);
+      }
+
+      this._rafId = requestAnimationFrame(loop);
+    };
+    this._rafId = requestAnimationFrame(loop);
+  }
+
   clear() {
+    this._runToken += 1;
     for (const id of this._timers) window.clearTimeout(id);
     this._timers = [];
-    this._root.classList.remove('is-visible');
+    if (this._rafId) {
+      cancelAnimationFrame(this._rafId);
+      this._rafId = null;
+    }
+    this._lines = [];
+    this._glitchTimer = 0;
+    this._root.classList.remove('is-visible', 'is-instant');
     this._blackoutEl.classList.remove('is-active');
     this._blackoutTextEl.textContent = '';
-    this._epilogueEl.className = 'epilogue-screen';
-    this._actionsEl.innerHTML = '';
+    this._crtSnapEl.classList.remove('is-running');
+    this._cmdScreenEl.classList.remove('is-active');
+    this._cmdActionsEl.classList.remove('is-visible');
+    this._cmdActionsEl.innerHTML = '';
   }
 
   /**
@@ -63,7 +309,6 @@ export class EndingOverlay {
     this._blackoutEl.classList.add('is-active');
     this._blackoutTextEl.textContent = '';
 
-    // 3 knocks spaced at 0.00s, 0.78s, 1.56s starting at 850ms
     this._delay(850, () => {
       onKnocks?.();
       this._blackoutTextEl.textContent = 'Knock...';
@@ -77,53 +322,157 @@ export class EndingOverlay {
       this._blackoutTextEl.textContent = 'Knock...  knock...  knock...';
     });
 
-    // Hold for 3 full seconds after the final knock before returning to the forest
     this._delay(850 + 1560 + 3000, () => {
       this.clear();
       onComplete?.();
     });
   }
 
-  showNeutralEnding({ onRestartDay, onMainMenu }) {
+  /**
+   * Shared Transition A (Sudden CRT Power-Off Snap -> 0.55s black silence)
+   * -> Hard cut into Cylindrical Classic CMD Terminal typing script.
+   */
+  async _playCmdEnding(script, buttons) {
     this.clear();
-    this._root.classList.add('is-visible');
-    this._epilogueEl.className = 'epilogue-screen epilogue-screen--neutral is-active';
-    this._titleEl.textContent = 'ENDING: WARM';
-    this._linesEl.innerHTML =
-      'Nico lights the fire and it is Day 1 again.<br /><br />Everything is cozy and safe... yet he still sets out two bowls.';
+    const token = ++this._runToken;
 
-    this._renderButtons([
-      { label: 'PLAY AGAIN', action: () => { this.clear(); onRestartDay?.(); } },
-      { label: 'MAIN MENU', action: () => { this.clear(); onMainMenu?.(); } },
+    // 1. Sudden CRT TV Shut-Off Collapse (no soft fade!)
+    this._root.classList.add('is-visible', 'is-instant');
+    this._crtSnapEl.classList.add('is-running');
+    this._playCrtPowerOffPop();
+
+    // Hold dead black silence briefly before snapping the Cylindrical CMD monitor on
+    await this._sleep(760);
+    if (token !== this._runToken) return;
+
+    this._crtSnapEl.classList.remove('is-running');
+    this._cmdScreenEl.classList.add('is-active');
+    this._startRenderLoop();
+
+    // 2. Type out the weird memory-archive CMD script with creepy backspace self-corrections
+    for (const step of script) {
+      if (token !== this._runToken) return;
+      if (step.glitch) this._glitchTimer = 0.36;
+
+      const row = { cls: step.cls || 'text', text: '' };
+      this._lines.push(row);
+
+      if (step.type === 'line') {
+        for (const ch of step.text) {
+          if (token !== this._runToken) return;
+          row.text += ch;
+          await this._sleep(step.speed + Math.random() * 12);
+        }
+        await this._sleep(step.pause || 200);
+      } else if (step.type === 'correct') {
+        for (const ch of step.prefix) {
+          if (token !== this._runToken) return;
+          row.text += ch;
+          await this._sleep(22);
+        }
+        for (const ch of step.wrong) {
+          if (token !== this._runToken) return;
+          row.text += ch;
+          await this._sleep(32);
+        }
+        await this._sleep(step.pauseMid || 640);
+        for (let i = 0; i < step.wrong.length; i++) {
+          if (token !== this._runToken) return;
+          row.text = row.text.slice(0, -1);
+          await this._sleep(34);
+        }
+        await this._sleep(160);
+        for (const ch of step.right) {
+          if (token !== this._runToken) return;
+          row.text += ch;
+          await this._sleep(32);
+        }
+        await this._sleep(380);
+      }
+    }
+
+    if (token !== this._runToken) return;
+    this._renderCmdButtons(buttons);
+  }
+
+  showNeutralEnding({ onRestartDay, onMainMenu }) {
+    const script = [
+      { type: 'line', cls: 'dim', text: 'WINTER_ARCHIVE_OS [Version 1.94.05]', speed: 12, pause: 240 },
+      { type: 'line', cls: 'dim', text: '(c) 1994 Hollow Pine Memory Tape. All rights reserved.', speed: 10, pause: 360 },
+      { type: 'line', cls: 'dim', text: '', speed: 1, pause: 100 },
+      { type: 'line', cls: 'text', text: 'C:\\NICO> verify_door --lock', speed: 30, pause: 320 },
+      { type: 'line', cls: 'dim', text: '  [OK] CABIN_DOOR_LATCHED', speed: 14, pause: 180 },
+      { type: 'line', cls: 'warn', text: '  [ERR] MEMORIES_INCOMPLETE — ROOM_WREN.LOCKED', speed: 18, pause: 440, glitch: true },
+      { type: 'line', cls: 'text', text: '  [OK] FIREPLACE_IGNITED', speed: 18, pause: 340 },
+      { type: 'line', cls: 'dim', text: '', speed: 1, pause: 80 },
+      {
+        type: 'correct',
+        cls: 'warn',
+        prefix: 'C:\\NICO> set_table --bowls ',
+        wrong: '1',
+        right: '2   // WHY DID YOU SET TWO BOWLS?',
+        pauseMid: 680,
+        glitch: true,
+      },
+      { type: 'line', cls: 'dim', text: '', speed: 1, pause: 100 },
+      { type: 'line', cls: 'text', text: '  REWINDING TAPE TO DAY_01 ... 7:15 PM', speed: 32, pause: 480 },
+      { type: 'line', cls: 'accent', text: '  > EVERYTHING IS COZY AND SAFE.', speed: 44, pause: 420 },
+      { type: 'line', cls: 'dim', text: '  [ENDING: WARM — LOOP RESTARTED]', speed: 20, pause: 160 },
+    ];
+
+    this._playCmdEnding(script, [
+      { label: '> REPLAY_TAPE.EXE', action: () => { this.clear(); onRestartDay?.(); } },
+      { label: '> RETURN_TO_MENU', action: () => { this.clear(); onMainMenu?.(); } },
     ]);
   }
 
   showTrueEnding({ onMainMenu }) {
-    this.clear();
-    this._root.classList.add('is-visible');
-    this._epilogueEl.className = 'epilogue-screen epilogue-screen--true is-active';
-    this._titleEl.textContent = 'TRUE ENDING: GOODBYE';
-    this._linesEl.innerHTML =
-      "Wren's room opens. Nico sets her things beside the fire and opens the front door.<br /><br />As the snow stops and morning reaches the pines, the creature shrinks into a small figure holding one red mitten.<br /><br />Goodbye, Wren.";
+    const script = [
+      { type: 'line', cls: 'dim', text: 'WINTER_ARCHIVE_OS [Version 1.94.05]', speed: 12, pause: 240 },
+      { type: 'line', cls: 'dim', text: '(c) 1994 Hollow Pine Memory Tape. All rights reserved.', speed: 10, pause: 360 },
+      { type: 'line', cls: 'dim', text: '', speed: 1, pause: 100 },
+      { type: 'line', cls: 'text', text: 'C:\\NICO> verify_door --lock', speed: 30, pause: 320 },
+      { type: 'line', cls: 'dim', text: '  [OK] CABIN_DOOR_LATCHED   (0.0m)', speed: 14, pause: 180 },
+      { type: 'line', cls: 'dim', text: '  [OK] MEMORY_01: RED_MITTEN.DAT', speed: 14, pause: 150 },
+      { type: 'line', cls: 'dim', text: '  [OK] MEMORY_02: SMALL_MUG.DAT', speed: 14, pause: 150 },
+      { type: 'line', cls: 'dim', text: '  [OK] MEMORY_03: WREN_DRAWING.DAT', speed: 14, pause: 150 },
+      { type: 'line', cls: 'dim', text: '  [OK] MEMORY_04: SNOWMAN_PHOTO.DAT', speed: 14, pause: 440 },
+      { type: 'line', cls: 'dim', text: '', speed: 1, pause: 80 },
+      { type: 'line', cls: 'text', text: 'C:\\NICO> entity_status --query', speed: 28, pause: 240 },
+      {
+        type: 'correct',
+        cls: 'warn',
+        prefix: '  RESULT: ',
+        wrong: 'STALKER_APPROACHING...',
+        right: 'SMALL FIGURE HOLDING ONE RED MITTEN.',
+        pauseMid: 620,
+        glitch: true,
+      },
+      { type: 'line', cls: 'dim', text: '', speed: 1, pause: 100 },
+      { type: 'line', cls: 'text', text: "  Wren's room unlocked.", speed: 34, pause: 420 },
+      { type: 'line', cls: 'text', text: '  Snowfall process terminated. Morning light detected.', speed: 28, pause: 520 },
+      { type: 'line', cls: 'accent', text: '  > GOODBYE, WREN.', speed: 62, pause: 420 },
+      { type: 'line', cls: 'dim', text: '  [TRUE ENDING: GOODBYE — TAPE ARCHIVED]', speed: 20, pause: 160 },
+    ];
 
-    this._renderButtons([
-      { label: 'MAIN MENU', action: () => { this.clear(); onMainMenu?.(); } },
+    this._playCmdEnding(script, [
+      { label: '> RETURN_TO_MENU', action: () => { this.clear(); onMainMenu?.(); } },
     ]);
   }
 
-  _renderButtons(buttons) {
-    this._actionsEl.innerHTML = '';
+  _renderCmdButtons(buttons) {
+    this._cmdActionsEl.innerHTML = '';
     for (const def of buttons) {
       const btn = document.createElement('button');
       btn.type = 'button';
-      btn.className = 'wood-btn wood-btn--compact';
-      btn.innerHTML = `${SNOWFLAKE_SVG}<span>${def.label}</span>${SNOWFLAKE_SVG}`;
-      btn.addEventListener('mouseenter', () => audioManager.playHover());
+      btn.className = 'cmd-term-btn';
+      btn.textContent = def.label;
       btn.addEventListener('click', () => {
         audioManager.playClick();
         def.action();
       });
-      this._actionsEl.appendChild(btn);
+      this._cmdActionsEl.appendChild(btn);
     }
+    this._cmdActionsEl.classList.add('is-visible');
   }
 }
