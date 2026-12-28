@@ -182,7 +182,74 @@ export class PsxRenderer {
 
     this._handleResize = this.resize.bind(this);
     window.addEventListener('resize', this._handleResize);
+    this._initRealisticJumpscareLayer();
     this.resize();
+  }
+
+  /**
+   * Dedicated native-resolution transparent WebGL layer used ONLY for the
+   * realistic 3D monster during the jumpscare transformation.
+   * Keeps the forest 100% low-res PSX while ONLY the monster renders in high-res 3D.
+   */
+  _initRealisticJumpscareLayer() {
+    this.realisticRenderer = new THREE.WebGLRenderer({
+      antialias: true,
+      alpha: true,
+      powerPreference: 'high-performance',
+    });
+    this.realisticRenderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.realisticRenderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.realisticRenderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.realisticRenderer.toneMappingExposure = 1.15;
+
+    this.realisticCanvas = this.realisticRenderer.domElement;
+    this.realisticCanvas.className = 'realistic-jumpscare-canvas';
+    this.realisticCanvas.style.position = 'absolute';
+    this.realisticCanvas.style.inset = '0';
+    this.realisticCanvas.style.width = '100%';
+    this.realisticCanvas.style.height = '100%';
+    this.realisticCanvas.style.pointerEvents = 'none';
+    this.realisticCanvas.style.opacity = '0';
+    this.realisticCanvas.style.display = 'none';
+    this.realisticCanvas.style.zIndex = '2';
+
+    this._container.appendChild(this.realisticCanvas);
+
+    this.realisticScene = new THREE.Scene();
+    this.realisticCamera = new THREE.PerspectiveCamera(64, 16 / 9, 0.05, 25);
+    this.realisticCamera.position.set(0, 1.62, 0);
+    this.realisticScene.add(this.realisticCamera);
+
+    // Dramatic close-up horror lighting strictly for the realistic 3D monster
+    const key = new THREE.SpotLight(0xfff4e4, 48, 12, Math.PI * 0.34, 0.45, 1.2);
+    key.position.set(0.22, 0.12, 0.15);
+    const keyTarget = new THREE.Object3D();
+    keyTarget.position.set(0, 0.15, -3.0);
+    this.realisticCamera.add(key);
+    this.realisticCamera.add(keyTarget);
+    key.target = keyTarget;
+
+    const rim = new THREE.DirectionalLight(0x6c88b8, 1.35);
+    rim.position.set(-2.5, 3.5, 2.0);
+    this.realisticScene.add(rim);
+
+    const fill = new THREE.AmbientLight(0x1b2230, 0.45);
+    this.realisticScene.add(fill);
+
+    this._realisticOverlayOpacity = 0;
+  }
+
+  setRealisticOverlayOpacity(opacity) {
+    const clamped = Math.max(0, Math.min(1, opacity));
+    this._realisticOverlayOpacity = clamped;
+    if (!this.realisticCanvas) return;
+    if (clamped <= 0.001) {
+      this.realisticCanvas.style.display = 'none';
+      this.realisticCanvas.style.opacity = '0';
+    } else {
+      this.realisticCanvas.style.display = 'block';
+      this.realisticCanvas.style.opacity = clamped.toFixed(3);
+    }
   }
 
   _setupLighting() {
@@ -478,18 +545,30 @@ export class PsxRenderer {
     this.renderer.setSize(internalW, internalH, false);
     this.camera.aspect = viewportAspect;
     this.camera.updateProjectionMatrix();
+
+    // Keep native-HD realistic jumpscare layer synced to full viewport resolution
+    if (this.realisticRenderer && this.realisticCamera) {
+      this.realisticRenderer.setSize(w, h, false);
+      this.realisticCamera.aspect = viewportAspect;
+      this.realisticCamera.updateProjectionMatrix();
+    }
   }
 
   render(elapsedSec) {
     this._postUniforms.uTime.value = elapsedSec;
 
-    // Pass 1: Render 3D scene into low-resolution render target
+    // Pass 1: Render 3D forest into low-resolution PSX render target
     this.renderer.setRenderTarget(this._renderTarget);
     this.renderer.render(this.scene, this.camera);
 
-    // Pass 2: Blit to screen with PS1 dithering, color quantization & film grain
+    // Pass 2: Blit low-res PSX forest to screen with dithering, color quantization & film grain
     this.renderer.setRenderTarget(null);
     this.renderer.render(this._postScene, this._postCamera);
+
+    // Pass 3 (Jumpscare ONLY): Render high-detail 3D realistic monster at native HD over PSX forest
+    if (this._realisticOverlayOpacity > 0.001 && this.realisticRenderer) {
+      this.realisticRenderer.render(this.realisticScene, this.realisticCamera);
+    }
   }
 
   dispose() {
@@ -501,6 +580,12 @@ export class PsxRenderer {
     this._patchedShaders.clear();
     if (this.canvas && this.canvas.parentElement) {
       this.canvas.parentElement.removeChild(this.canvas);
+    }
+    if (this.realisticRenderer) {
+      this.realisticRenderer.dispose();
+    }
+    if (this.realisticCanvas && this.realisticCanvas.parentElement) {
+      this.realisticCanvas.parentElement.removeChild(this.realisticCanvas);
     }
   }
 }

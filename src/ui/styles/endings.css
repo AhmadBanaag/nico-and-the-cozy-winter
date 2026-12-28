@@ -18,29 +18,7 @@
   pointer-events: auto;
 }
 
-/* Uncanny Realistic Jumpscare Flash (ONLY when caught!) */
-.jumpscare-flash {
-  position: absolute;
-  inset: -4%;
-  background: #000000 url('/assets/ui/stalker-jumpscare.jpg') center center / cover no-repeat;
-  opacity: 0;
-  pointer-events: none;
-}
-
-.jumpscare-flash.is-active {
-  opacity: 1;
-  animation: jumpscareShake 0.08s steps(2, end) infinite;
-}
-
-@keyframes jumpscareShake {
-  0%   { transform: translate(0, 0) scale(1.06); filter: contrast(1.18) brightness(1.08); }
-  25%  { transform: translate(-8px, 6px) scale(1.11); filter: contrast(1.32) brightness(1.22); }
-  50%  { transform: translate(8px, -7px) scale(1.08); filter: contrast(1.15) brightness(0.95); }
-  75%  { transform: translate(-6px, -5px) scale(1.13); filter: contrast(1.28) brightness(1.15); }
-  100% { transform: translate(6px, 5px) scale(1.07); filter: contrast(1.20) brightness(1.05); }
-}
-
-/* Bad Ending Blackout & Unanswered Knock */
+/* Bad Ending Blackout & Unanswered Knock (after 3D Jumpscare completes) */
 .blackout-screen {
   position: absolute;
   inset: 0;

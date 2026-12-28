@@ -2,9 +2,8 @@ import { audioManager } from '../core/AudioManager.js';
 import { SNOWFLAKE_SVG } from './icons.js';
 
 /**
- * Manages the Phase 6 Jumpscare Lunge (uncanny realistic face flash) and
- * all 3 GDD Ending presentation screens:
- *  - Bad (Lost): Realistic jumpscare flash -> Blackout + 3 unanswered door knocks -> Forest Reset
+ * Manages the Phase 6 Ending presentation screens:
+ *  - Bad (Lost): Pure black screen + 3 unanswered wooden door knocks (runs right after 3D JumpscareSequence)
  *  - Neutral (Warm): Cozy fire return -> Day 1 loop (still sets two bowls)
  *  - True (Goodbye): Golden sunrise over pines -> Stalker shrinks -> Goodbye, Wren
  */
@@ -15,7 +14,6 @@ export class EndingOverlay {
     this._root.setAttribute('aria-label', 'Ending Presentation');
 
     this._root.innerHTML = `
-      <div class="jumpscare-flash" data-jumpscare></div>
       <div class="blackout-screen" data-blackout>
         <div class="blackout-text" data-blackout-text></div>
       </div>
@@ -28,7 +26,6 @@ export class EndingOverlay {
 
     mountEl.appendChild(this._root);
 
-    this._jumpscareEl = this._root.querySelector('[data-jumpscare]');
     this._blackoutEl = this._root.querySelector('[data-blackout]');
     this._blackoutTextEl = this._root.querySelector('[data-blackout-text]');
     this._epilogueEl = this._root.querySelector('[data-epilogue]');
@@ -37,10 +34,6 @@ export class EndingOverlay {
     this._actionsEl = this._root.querySelector('[data-epilogue-actions]');
 
     this._timers = [];
-
-    // Preload uncanny realistic jumpscare visual so it flashes instantaneously on capture
-    const preload = new Image();
-    preload.src = '/assets/ui/stalker-jumpscare.jpg';
   }
 
   _delay(ms, fn) {
@@ -53,7 +46,6 @@ export class EndingOverlay {
     for (const id of this._timers) window.clearTimeout(id);
     this._timers = [];
     this._root.classList.remove('is-visible');
-    this._jumpscareEl.classList.remove('is-active');
     this._blackoutEl.classList.remove('is-active');
     this._blackoutTextEl.textContent = '';
     this._epilogueEl.className = 'epilogue-screen';
@@ -61,35 +53,26 @@ export class EndingOverlay {
   }
 
   /**
-   * Bad Ending (Lost): Uncanny realistic jumpscare flash -> Black screen + 3 unanswered knocks -> Reset.
+   * Bad Ending Blackout (follows the 3D JumpscareSequence):
+   * Pure black screen -> 3 slow unanswered wooden door knocks -> Forest Reset.
    */
-  playBadEnding({ onKnocks, onComplete }) {
+  playBadEndingBlackout({ onKnocks, onComplete }) {
     this.clear();
     this._root.classList.add('is-visible');
-    this._jumpscareEl.classList.add('is-active');
+    this._blackoutEl.classList.add('is-active');
+    this._blackoutTextEl.textContent = '';
 
-    // 0.85s uncanny realistic lunge flash -> snap to pure black
-    this._delay(850, () => {
-      this._jumpscareEl.classList.remove('is-active');
-      this._blackoutEl.classList.add('is-active');
-      this._blackoutTextEl.textContent = '';
+    this._delay(550, () => {
+      onKnocks?.();
+      this._blackoutTextEl.textContent = 'Knock...  knock...  knock...';
+    });
 
-      // Pause in dead silence, then 3 unanswered wooden door knocks
-      this._delay(600, () => {
-        onKnocks?.();
-        this._blackoutTextEl.textContent = 'Knock...  knock...  knock...';
-      });
-
-      this._delay(2800, () => {
-        this.clear();
-        onComplete?.();
-      });
+    this._delay(2700, () => {
+      this.clear();
+      onComplete?.();
     });
   }
 
-  /**
-   * Neutral Ending (Warm) — 0 to 3 memory items.
-   */
   showNeutralEnding({ onRestartDay, onMainMenu }) {
     this.clear();
     this._root.classList.add('is-visible');
@@ -104,9 +87,6 @@ export class EndingOverlay {
     ]);
   }
 
-  /**
-   * True Ending (Goodbye) — All 4 memory items recovered.
-   */
   showTrueEnding({ onMainMenu }) {
     this.clear();
     this._root.classList.add('is-visible');

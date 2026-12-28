@@ -8,6 +8,7 @@ import { Collectibles } from './Collectibles.js';
 import { HorrorAudio } from './HorrorAudio.js';
 import { StalkerAI } from './StalkerAI.js';
 import { FinalChase } from './FinalChase.js';
+import { JumpscareSequence } from './JumpscareSequence.js';
 import { audioManager } from '../core/AudioManager.js';
 import { eventBus } from '../core/EventBus.js';
 
@@ -31,6 +32,7 @@ let collectibles = null;
 let horrorAudio = null;
 let stalker = null;
 let finalChase = null;
+let jumpscare = null;
 let endingOverlayRef = null;
 let onReturnToMainMenuRef = null;
 
@@ -73,39 +75,52 @@ function triggerBadEnding() {
   audioManager.setForestWindMuted(true);
   updateLockHint();
 
-  endingOverlayRef?.playBadEnding({
-    onKnocks: () => {
-      horrorAudio?.playUnansweredDoorKnocks();
-    },
-    onComplete: () => {
-      if (!running) return;
-      // Restart in middle of forest with all items & progress lost + subtle change near spawn
-      player.position.set(0, 1.62, 0);
-      player.rotation.set(0, 0, 0, 'YXZ');
-      survival.reset();
-      collectibles.reset();
-      stalker.reset(22.0);
-      finalChase.reset();
+  // Hide 3D HUD during physical 3D jumpscare attack
+  eventBus.emit('hud3d:prompt', { visible: false });
+  eventBus.emit('hud3d:dialogue', { text: '' });
 
-      // Subtle creepy change near spawn: a waiting second set of footprints right beside Nico!
-      for (let i = 0; i < 5; i++) {
-        footprints?.addPlayerStep({ x: 0.9, z: -1.5 - i * 0.7 }, 0);
-      }
+  const afterJumpscare = () => {
+    endingOverlayRef?.playBadEndingBlackout({
+      onKnocks: () => {
+        horrorAudio?.playUnansweredDoorKnocks();
+      },
+      onComplete: () => {
+        if (!running) return;
+        // Restart in middle of forest with all items & progress lost + subtle change near spawn
+        player.position.set(0, 1.62, 0);
+        player.rotation.set(0, 0, 0, 'YXZ');
+        survival.reset();
+        collectibles.reset();
+        stalker.reset(22.0);
+        finalChase.reset();
 
-      inEnding = false;
-      player.setEnabled(true);
-      survival.setEnabled(true);
-      collectibles.setEnabled(true);
-      stalker.setEnabled(true);
-      audioManager.setForestWindMuted(false);
-      updateLockHint();
+        // Subtle creepy change near spawn: a waiting second set of footprints right beside Nico!
+        for (let i = 0; i < 5; i++) {
+          footprints?.addPlayerStep({ x: 0.9, z: -1.5 - i * 0.7 }, 0);
+        }
 
-      eventBus.emit('hud3d:dialogue', {
-        text: "I'm back where I started... something is different.",
-        durationMs: 4600,
-      });
-    },
-  });
+        inEnding = false;
+        player.setEnabled(true);
+        survival.setEnabled(true);
+        collectibles.setEnabled(true);
+        stalker.setEnabled(true);
+        audioManager.setForestWindMuted(false);
+        updateLockHint();
+
+        eventBus.emit('hud3d:dialogue', {
+          text: "I'm back where I started... something is different.",
+          durationMs: 4600,
+        });
+      },
+    });
+  };
+
+  // Run genuine 5-beat 3D PSX -> Realistic Monster Transformation & Physical Grab!
+  if (jumpscare && player) {
+    jumpscare.start(player.position, player.getForwardDirection(), afterJumpscare);
+  } else {
+    afterJumpscare();
+  }
 }
 
 function triggerDoorEnding() {
@@ -172,6 +187,14 @@ function loop(now) {
   if (!running) return;
   const dt = Math.min((now - lastTime) / 1000, 0.05);
   lastTime = now;
+
+  if (jumpscare?.active && psxRenderer) {
+    elapsedSec += dt;
+    jumpscare.update(dt);
+    psxRenderer.render(elapsedSec);
+    rafId = requestAnimationFrame(loop);
+    return;
+  }
 
   if (playingTrueSunrise && stalker && player && psxRenderer) {
     endingAnimTimer += dt;
@@ -286,6 +309,7 @@ export function start3D(containerEl, { onUnexpectedUnlock, endingOverlay, onRetu
   finalChase = new FinalChase(psxRenderer, survival, stalker, horrorAudio, {
     onDoorOpened: () => triggerDoorEnding(),
   });
+  jumpscare = new JumpscareSequence(psxRenderer, stalker, horrorAudio);
 
   player = new PlayerController(psxRenderer.camera, psxRenderer.canvas, forestWorld, {
     onStep: (isRunning) => {
@@ -378,6 +402,7 @@ export function stop3D() {
   endingOverlayRef?.clear();
   audioManager.stopForestWind();
 
+  jumpscare?.dispose();
   finalChase?.dispose();
   stalker?.dispose();
   horrorAudio?.dispose();
@@ -392,6 +417,7 @@ export function stop3D() {
     lockHintEl.parentElement.removeChild(lockHintEl);
   }
 
+  jumpscare = null;
   finalChase = null;
   stalker = null;
   horrorAudio = null;
