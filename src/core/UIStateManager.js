@@ -190,7 +190,6 @@ class UIStateManager {
 
   openSettings() {
     if (this._state === UIState.LOADING_GAME) return;
-    audioManager.playMenuOpen();
     this._settingsReturnState = this._state === UIState.PAUSED ? UIState.PAUSED : UIState.MAIN_MENU;
     this._state = UIState.SETTINGS;
     this._screens.settingsMenu?.refresh();

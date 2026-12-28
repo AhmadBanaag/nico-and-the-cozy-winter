@@ -26,22 +26,10 @@ class AudioManager {
     this._monsterGain = null;
     this._uiGain = null;
 
-    this._musicTimer = null;
-    this._musicPlaying = false;
-    this._noteIndex = 0;
-
-    // Preloaded decoded UI SFX buffers (0ms latency)
+    // Preloaded decoded UI SFX buffer (user-provided sound #1, 0ms latency)
     this._menuOpenRaw = null;
     this._menuOpenBuffer = null;
     this._preloadUiSamples();
-
-    // Gentle cozy winter music-box melody in C major / A minor pentatonic
-    this._melody = [
-      523.25, 659.25, 783.99, 659.25,
-      587.33, 659.25, 523.25, 440.0,
-      392.0,  523.25, 659.25, 587.33,
-      523.25, null,   440.0,  null,
-    ];
 
     eventBus.on('settings:changed', ({ settings: s }) => {
       this._applyVolumes(s);
@@ -169,122 +157,45 @@ class AudioManager {
   }
 
   // ------------------------------------------------------------------
-  // Cozy Wooden & Retro PSX UI Sounds (Main Menu, Settings, Pause)
+  // Uniform UI Sound (User-Provided Trimmed Sound #1 Only)
   // ------------------------------------------------------------------
 
-  /** Trimmed Sound #1: Soft retro chime for opening menus or pausing */
+  /** Plays the user-provided trimmed sound #1 uniformly for all button clicks & menu opens */
   playMenuOpen() {
     this.unlock();
     if (!this._ctx || this._ctx.state !== 'running') return;
+    if (!this._menuOpenBuffer) return;
 
-    if (this._menuOpenBuffer) {
-      const src = this._ctx.createBufferSource();
-      src.buffer = this._menuOpenBuffer;
-      const gain = this._ctx.createGain();
-      gain.gain.value = 0.62;
-      src.connect(gain);
-      gain.connect(this._uiGain);
-      src.start(this._ctx.currentTime);
-    } else {
-      this.playClick();
-    }
+    const src = this._ctx.createBufferSource();
+    src.buffer = this._menuOpenBuffer;
+    const gain = this._ctx.createGain();
+    gain.gain.value = 0.58;
+    src.connect(gain);
+    gain.connect(this._uiGain);
+    src.start(this._ctx.currentTime);
   }
 
   /** Hover sound intentionally muted — buttons only sound when clicked */
   playHover() {
-    // No-op per user request
+    // No-op
   }
 
-  /** Restrained wooden plank tap for button click */
+  /** Uniform button click sound (uses the user-provided sound #1) */
   playClick() {
-    this.unlock();
-    if (!this._ctx || this._ctx.state !== 'running') return;
-    const now = this._ctx.currentTime;
-
-    const osc = this._ctx.createOscillator();
-    const overtone = this._ctx.createOscillator();
-    const gain = this._ctx.createGain();
-
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(255, now);
-    osc.frequency.exponentialRampToValueAtTime(138, now + 0.085);
-
-    overtone.type = 'sine';
-    overtone.frequency.setValueAtTime(510, now);
-    overtone.frequency.exponentialRampToValueAtTime(300, now + 0.06);
-
-    gain.gain.setValueAtTime(0.24, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
-
-    osc.connect(gain);
-    overtone.connect(gain);
-    gain.connect(this._uiGain);
-
-    osc.start(now);
-    overtone.start(now);
-    osc.stop(now + 0.11);
-    overtone.stop(now + 0.11);
+    this.playMenuOpen();
   }
 
-  /** Soft chime when saving settings */
+  /** Uniform settings confirm sound (uses the user-provided sound #1) */
   playConfirm() {
-    this.unlock();
-    if (!this._ctx || this._ctx.state !== 'running') return;
-    const now = this._ctx.currentTime;
-    [523.25, 659.25].forEach((freq, idx) => {
-      const osc = this._ctx.createOscillator();
-      const gain = this._ctx.createGain();
-      osc.type = 'sine';
-      osc.frequency.setValueAtTime(freq, now + idx * 0.07);
-      gain.gain.setValueAtTime(0.22, now + idx * 0.07);
-      gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.25);
-      osc.connect(gain);
-      gain.connect(this._uiGain);
-      osc.start(now + idx * 0.07);
-      osc.stop(now + idx * 0.07 + 0.26);
-    });
+    this.playMenuOpen();
   }
 
   startMenuMusic() {
-    if (this._musicPlaying) return;
-    this.unlock();
-    if (!this._ctx) return;
-    this._musicPlaying = true;
-    this._noteIndex = 0;
-
-    const tick = () => {
-      if (!this._musicPlaying || !this._ctx) return;
-      const freq = this._melody[this._noteIndex % this._melody.length];
-      this._noteIndex += 1;
-
-      if (freq && this._ctx.state === 'running') {
-        const now = this._ctx.currentTime;
-        const osc = this._ctx.createOscillator();
-        const gain = this._ctx.createGain();
-        osc.type = 'sine';
-        osc.frequency.setValueAtTime(freq, now);
-
-        gain.gain.setValueAtTime(0.001, now);
-        gain.gain.linearRampToValueAtTime(0.32, now + 0.03);
-        gain.gain.exponentialRampToValueAtTime(0.001, now + 1.15);
-
-        osc.connect(gain);
-        gain.connect(this._musicGain);
-        osc.start(now);
-        osc.stop(now + 1.2);
-      }
-      this._musicTimer = window.setTimeout(tick, 720);
-    };
-
-    tick();
+    // Removed synthesized music-box melody per user request
   }
 
   stopMenuMusic() {
-    this._musicPlaying = false;
-    if (this._musicTimer) {
-      window.clearTimeout(this._musicTimer);
-      this._musicTimer = null;
-    }
+    // No-op
   }
 }
 

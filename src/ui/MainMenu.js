@@ -139,7 +139,8 @@ const TITLE_SIGNBOARD_SVG = `
 `;
 
 export class MainMenu {
-  constructor(mountEl) {
+  constructor(mountEl, confirmDialog = null) {
+    this._confirmDialog = confirmDialog;
     this._root = document.createElement('section');
     this._root.className = 'ui-screen main-menu is-visible';
     this._root.setAttribute('aria-label', 'Main Menu');
@@ -194,7 +195,18 @@ export class MainMenu {
         const action = btn.dataset.action;
         if (action === 'play') uiState.startGame();
         if (action === 'settings') uiState.openSettings();
-        if (action === 'exit') uiState.exitGame();
+        if (action === 'exit') {
+          if (this._confirmDialog) {
+            this._confirmDialog.open({
+              title: 'EXIT GAME?',
+              message: 'Are you sure you want to leave Nico and the Cozy Winter?',
+              confirmLabel: 'EXIT',
+              onConfirm: () => uiState.exitGame(),
+            });
+          } else {
+            uiState.exitGame();
+          }
+        }
       });
     }
 

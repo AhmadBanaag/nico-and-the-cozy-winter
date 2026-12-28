@@ -489,3 +489,37 @@
     justify-content: center;
   }
 }
+
+/* Confirmation / Warning Dialog */
+.confirm-backdrop {
+  z-index: 35;
+}
+
+.confirm-dialog__message {
+  text-align: center;
+  color: var(--cream-soft);
+  font-size: 1.02rem;
+  line-height: 1.5;
+  margin: 4px 0 22px;
+}
+
+.confirm-dialog__actions {
+  display: flex;
+  justify-content: center;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.confirm-dialog__actions .wood-btn {
+  min-width: 150px;
+}
+
+.wood-btn--danger {
+  background: linear-gradient(180deg, #8b3634 0%, #6b2422 58%, #521a19 100%);
+  border-color: #2b0f0f;
+}
+
+.wood-btn--danger:hover,
+.wood-btn--danger:focus-visible {
+  background: linear-gradient(180deg, #a2423f 0%, #7d2c2a 58%, #61201f 100%);
+}

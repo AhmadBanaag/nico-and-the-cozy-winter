@@ -3,7 +3,8 @@ import { uiState } from '../core/UIStateManager.js';
 import { SNOWFLAKE_SVG } from './icons.js';
 
 export class PauseMenu {
-  constructor(mountEl) {
+  constructor(mountEl, confirmDialog = null) {
+    this._confirmDialog = confirmDialog;
     this._root = document.createElement('section');
     this._root.className = 'ui-screen modal-backdrop';
     this._root.setAttribute('role', 'dialog');
@@ -55,8 +56,30 @@ export class PauseMenu {
         const action = btn.dataset.action;
         if (action === 'resume') uiState.resumeGame();
         if (action === 'settings') uiState.openSettings();
-        if (action === 'main-menu') uiState.showMainMenu();
-        if (action === 'quit') uiState.exitGame();
+        if (action === 'main-menu') {
+          if (this._confirmDialog) {
+            this._confirmDialog.open({
+              title: 'MAIN MENU?',
+              message: 'Return to the Main Menu? Your current progress in the forest will be lost.',
+              confirmLabel: 'LEAVE',
+              onConfirm: () => uiState.showMainMenu(),
+            });
+          } else {
+            uiState.showMainMenu();
+          }
+        }
+        if (action === 'quit') {
+          if (this._confirmDialog) {
+            this._confirmDialog.open({
+              title: 'QUIT GAME?',
+              message: 'Are you sure you want to exit? Your current progress in the forest will be lost.',
+              confirmLabel: 'EXIT',
+              onConfirm: () => uiState.exitGame(),
+            });
+          } else {
+            uiState.exitGame();
+          }
+        }
       });
     }
   }

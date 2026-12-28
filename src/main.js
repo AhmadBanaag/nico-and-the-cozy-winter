@@ -14,6 +14,7 @@ import { Hud2D } from './ui/Hud2D.js';
 import { Hud3D } from './ui/Hud3D.js';
 import { ExitScreen } from './ui/ExitScreen.js';
 import { EndingOverlay } from './ui/EndingOverlay.js';
+import { ConfirmDialog } from './ui/ConfirmDialog.js';
 import { start2D, pause2D, resume2D, stop2D } from './game2d/index.js';
 import { start3D, pause3D, resume3D, stop3D } from './game3d/index.js';
 import { FreezeFoldTransition } from './game3d/Transition.js';
@@ -25,9 +26,10 @@ function bootstrap() {
   const snowFg = document.getElementById('snow-canvas-fg');
 
   const snow = new SnowSystem(snowBg, snowFg);
-  const mainMenu = new MainMenu(uiLayer);
+  const confirmDialog = new ConfirmDialog(uiLayer);
+  const mainMenu = new MainMenu(uiLayer, confirmDialog);
   const settingsMenu = new SettingsMenu(uiLayer);
-  const pauseMenu = new PauseMenu(uiLayer);
+  const pauseMenu = new PauseMenu(uiLayer, confirmDialog);
   const hud2d = new Hud2D(uiLayer);
   const hud3d = new Hud3D(uiLayer);
   const exitScreen = new ExitScreen(uiLayer);
