@@ -7,15 +7,21 @@
 .hud-3d {
   position: absolute;
   inset: 0;
+  z-index: 5;
   pointer-events: none;
   opacity: 0;
   visibility: hidden;
-  transition: opacity 0.25s ease, visibility 0.25s ease;
+  transition: opacity 0.25s ease, visibility 0.25s ease, filter 0.2s ease;
 }
 
 .hud-3d.is-visible {
   opacity: 1;
   visibility: visible;
+}
+
+.hud-3d.is-paused-blur {
+  filter: blur(4px);
+  opacity: 0.45;
 }
 
 /* Diegetic Warmth Indicator: Option C — 4x4 Bayer PSX Dithered Frost Canvas */
@@ -67,6 +73,41 @@
     opacity: 0;
     transform: translateX(-42%) translateY(-54px) scale(1.42);
   }
+}
+
+/* Top-Center Minimal 8-Bit Cabin Distance Counter (Just Meters) */
+.hud-3d__distance {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 12px;
+  background: rgba(0, 0, 0, 0.82);
+  border: 2px solid #dcdcdc;
+  box-shadow: 0 0 0 2px #000000;
+  font-family: 'Press Start 2P', 'Courier New', monospace;
+  font-size: 12px;
+  line-height: 1.2;
+  letter-spacing: 0.04em;
+  color: #ffffff;
+  text-shadow: 2px 2px 0 #000000;
+  white-space: nowrap;
+}
+
+.hud-3d__distance.is-close {
+  color: #ffd078;
+  border-color: #ffd078;
+}
+
+.hud-3d__distance.is-shifted {
+  animation: hud3dShiftFlicker 0.35s steps(2, end) 2;
+}
+
+@keyframes hud3dShiftFlicker {
+  0%   { opacity: 1; transform: translateX(-50%); }
+  35%  { opacity: 0.25; transform: translateX(calc(-50% - 2px)); }
+  70%  { opacity: 0.85; transform: translateX(calc(-50% + 2px)); }
+  100% { opacity: 1; transform: translateX(-50%); }
 }
 
 /* Minimal 8-bit Interaction Prompt (for Memory Items & Wren's Door) */

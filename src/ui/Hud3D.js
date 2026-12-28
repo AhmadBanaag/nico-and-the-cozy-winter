@@ -26,6 +26,7 @@ export class Hud3D {
     this._root.innerHTML = `
       <canvas class="hud-3d__frost-canvas" width="${FROST_W}" height="${FROST_H}" data-hud3d-frost aria-hidden="true"></canvas>
       <div class="hud-3d__breath" data-hud3d-breath aria-hidden="true"></div>
+      <div class="hud-3d__distance" data-hud3d-distance aria-live="off">180m</div>
       <div class="hud-3d__prompt" data-hud3d-prompt aria-live="polite"></div>
       <div class="hud-3d__dialogue" data-hud3d-dialogue role="status" aria-live="polite">
         <div class="hud-3d__dialogue-text" data-hud3d-dialogue-text></div>
@@ -37,6 +38,7 @@ export class Hud3D {
     this._frostCanvas = this._root.querySelector('[data-hud3d-frost]');
     this._frostCtx = this._frostCanvas.getContext('2d');
     this._breathEl = this._root.querySelector('[data-hud3d-breath]');
+    this._distanceEl = this._root.querySelector('[data-hud3d-distance]');
     this._promptEl = this._root.querySelector('[data-hud3d-prompt]');
     this._dialogueEl = this._root.querySelector('[data-hud3d-dialogue]');
     this._dialogueTextEl = this._root.querySelector('[data-hud3d-dialogue-text]');
@@ -44,6 +46,9 @@ export class Hud3D {
     this._lastFrostStep = -1;
     this._isWarming = false;
     this._currentWarmth = 1.0;
+
+    this._lastDistanceState = { meters: 180, isClose: false };
+    this._memoryOverrideTimer = null;
 
     this._typeInterval = null;
     this._hideTimeout = null;
@@ -60,6 +65,35 @@ export class Hud3D {
       this._isWarming = isWarming;
       this._renderDitheredFrost(warmth);
       this._updateBreathVisual();
+    });
+
+    eventBus.on('hud3d:distance', ({ meters, isClose = false, shifted = false }) => {
+      this._lastDistanceState = { meters, isClose };
+      if (this._memoryOverrideTimer) return;
+      this._distanceEl.textContent = `${Math.max(0, Math.round(meters))}m`;
+      this._distanceEl.classList.toggle('is-close', Boolean(isClose));
+      if (shifted) {
+        this._distanceEl.classList.remove('is-shifted');
+        void this._distanceEl.offsetWidth;
+        this._distanceEl.classList.add('is-shifted');
+      }
+    });
+
+    eventBus.on('collectibles:updated', ({ collectedCount, total }) => {
+      if (this._memoryOverrideTimer) {
+        window.clearTimeout(this._memoryOverrideTimer);
+      }
+      this._distanceEl.textContent = `${collectedCount} / ${total}`;
+      this._distanceEl.classList.add('is-close');
+      this._distanceEl.classList.remove('is-shifted');
+      void this._distanceEl.offsetWidth;
+      this._distanceEl.classList.add('is-shifted');
+
+      this._memoryOverrideTimer = window.setTimeout(() => {
+        this._memoryOverrideTimer = null;
+        this._distanceEl.textContent = `${Math.max(0, Math.round(this._lastDistanceState.meters))}m`;
+        this._distanceEl.classList.toggle('is-close', Boolean(this._lastDistanceState.isClose));
+      }, 2800);
     });
 
     eventBus.on('hud3d:prompt', ({ visible, text = '' }) => {
@@ -190,6 +224,7 @@ export class Hud3D {
 
   _setPaused(paused) {
     this._paused = paused;
+    this._root.classList.toggle('is-paused-blur', paused);
     if (paused && this._hideTimeout) {
       const elapsed = performance.now() - this._hideStartedAt;
       this._pendingHideMs = Math.max(400, this._pendingHideMs - elapsed);
@@ -216,6 +251,10 @@ export class Hud3D {
 
   reset() {
     this.clearDialogue();
+    if (this._memoryOverrideTimer) {
+      window.clearTimeout(this._memoryOverrideTimer);
+      this._memoryOverrideTimer = null;
+    }
     this._lastFrostStep = -1;
     this._frostCtx.clearRect(0, 0, FROST_W, FROST_H);
     this._breathEl.classList.remove('is-exhaling');

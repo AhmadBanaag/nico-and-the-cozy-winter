@@ -197,10 +197,10 @@ body {
   pointer-events: auto;
 }
 
-/* Subtle Pointer-Lock Hint inside 3D Forest (top-center so it never overlaps bottom dialogue/prompts) */
+/* Subtle Pointer-Lock Hint inside 3D Forest (below top-center distance meter) */
 .psx-lock-hint {
   position: absolute;
-  top: 20px;
+  top: 56px;
   left: 50%;
   transform: translateX(-50%);
   padding: 8px 18px;

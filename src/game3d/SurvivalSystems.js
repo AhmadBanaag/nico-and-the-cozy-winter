@@ -36,7 +36,20 @@ export class SurvivalSystems {
     this._chillyHintShown = false;
     this._freezingHintShown = false;
 
-    // Hidden distance to cabin (1.0 = far start, 0.0 = cabin window appears)
+    // Real dynamic cabin coordinates in the endless forest + disorienting forest shifts!
+    // The cabin starts ~180m ahead; up to 3 times when the player gets close (before Stage 5),
+    // the forest silently relocates the cabin to a new direction to confuse Nico.
+    const initAngle = -Math.PI * 0.5 + (Math.random() - 0.5) * 0.7;
+    this.cabinPos = {
+      x: Math.cos(initAngle) * 180,
+      z: Math.sin(initAngle) * 180,
+    };
+    this._shiftsRemaining = 3;
+    this._shiftThresholdMeters = 75;
+    this.distanceMeters = 180;
+    this._lastMetersEmit = 180;
+
+    // Normalized cabinDistance (1.0 = far start, 0.0 = cabin reached) driving Stalker stages
     this.cabinDistance = 1.0;
     this._distanceTraveled = 0;
     this._lastPosX = 0;
@@ -53,6 +66,7 @@ export class SurvivalSystems {
     window.addEventListener('blur', this._boundBlur);
 
     eventBus.emit('hud3d:warmth', { warmth: this.warmth, isWarming: false });
+    eventBus.emit('hud3d:distance', { meters: this.distanceMeters, isClose: false, shifted: false });
   }
 
   setEnabled(enabled) {
@@ -124,26 +138,78 @@ export class SurvivalSystems {
       isWarmingHands: this.isWarmingHands,
       handRaise: this.handRaise,
       cabinDistance: this.cabinDistance,
+      distanceMeters: this.distanceMeters,
+      cabinPos: { ...this.cabinPos },
       stage: this.getCurrentStage(),
     };
+  }
+
+  /**
+   * Relocates the cabin to a confusing new angle/distance around the player
+   * so the endless liminal forest feels like it's shifting behind Nico's back.
+   */
+  _relocateCabin(playerX, playerZ) {
+    // Pick a new angle at least 100° away from the previous cabin direction
+    const oldAngle = Math.atan2(this.cabinPos.z - playerZ, this.cabinPos.x - playerX);
+    const turn = (Math.random() < 0.5 ? 1 : -1) * (1.85 + Math.random() * 1.15);
+    const newAngle = oldAngle + turn;
+
+    // Each relocation pulls the final goal slightly closer overall so the player is never soft-locked
+    const newDist = this._shiftsRemaining === 3 ? 135 : this._shiftsRemaining === 2 ? 105 : 80;
+    this.cabinPos.x = playerX + Math.cos(newAngle) * newDist;
+    this.cabinPos.z = playerZ + Math.sin(newAngle) * newDist;
+
+    this._shiftsRemaining -= 1;
+    this._shiftThresholdMeters = Math.max(42, this._shiftThresholdMeters - 14);
+    this.distanceMeters = newDist;
+    this._lastMetersEmit = Math.round(newDist);
+
+    eventBus.emit('hud3d:distance', {
+      meters: newDist,
+      isClose: newDist <= 35,
+      shifted: true,
+    });
+    eventBus.emit('cabin:shifted', { cabinPos: { ...this.cabinPos }, shiftsRemaining: this._shiftsRemaining });
   }
 
   update(dt, playerState, elapsedSec) {
     if (!this._enabled || !playerState) return;
 
-    // 1. Track exploration distance -> shrinks hidden cabinDistance
+    // 1. Track real Euclidean distance to dynamic cabin + subtle psychological relocations
     const px = playerState.position.x;
     const pz = playerState.position.z;
     if (this._hasLastPos) {
       const stepDist = Math.hypot(px - this._lastPosX, pz - this._lastPosZ);
       if (stepDist > 0.001 && stepDist < 5.0) {
         this._distanceTraveled += stepDist;
-        this.cabinDistance = Math.max(0, 1.0 - this._distanceTraveled / 280.0);
       }
     }
     this._lastPosX = px;
     this._lastPosZ = pz;
     this._hasLastPos = true;
+
+    const rawMeters = Math.hypot(px - this.cabinPos.x, pz - this.cabinPos.z);
+    this.distanceMeters = rawMeters;
+
+    // Confuse the player: when getting close during earlier shifts, the forest silently moves the cabin!
+    if (this._shiftsRemaining > 0 && rawMeters <= this._shiftThresholdMeters) {
+      this._relocateCabin(px, pz);
+    } else {
+      const rounded = Math.round(this.distanceMeters);
+      if (rounded !== this._lastMetersEmit) {
+        this._lastMetersEmit = rounded;
+        eventBus.emit('hud3d:distance', {
+          meters: rounded,
+          isClose: rounded <= 35,
+          shifted: false,
+        });
+      }
+    }
+
+    // Overall progress (1.0 -> 0.0) combines shifts completed + proximity to current cabin target
+    const progressByTravel = Math.min(1, this._distanceTraveled / 280.0);
+    const finalApproach = this._shiftsRemaining === 0 ? Math.max(0, 1 - this.distanceMeters / 80.0) : 0;
+    this.cabinDistance = Math.max(0, 1.0 - Math.max(progressByTravel * 0.92, finalApproach));
 
     // 2. Smoothly raise/lower floating mittens when holding [H]
     if (this.isWarmingHands) {
