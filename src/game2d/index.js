@@ -31,6 +31,8 @@ const FIRE_POS = { x: 1245, y: 675 };
 const SOUP_POS = { x: 1615, y: 650 };
 const TABLE_POS = { x: 1725, y: 655 };
 const RABBIT_POS = { x: 1075, y: 645 };
+const SIGNPOST_POS = { x: 1032, y: 636 };
+const STUMP_POS = { x: 1632, y: 654 };
 const SNOWMAN_POS = { x: 1815, y: 765 };
 const LOST_FOUND_POS = { x: 1015, y: 715 };
 const CHORES_BY_DAY = [
@@ -163,7 +165,7 @@ const FOOTSTEP_FILES = Array.from({ length: 9 }, (_, i) =>
 
 let session = null;
 
-function create2DSession(containerEl) {
+function create2DSession(containerEl, { playCutscene } = {}) {
   const rootEl = document.createElement('main');
   rootEl.className = 'game2d-root';
   rootEl.setAttribute('aria-label', 'Nico and the Cozy Winter 2D');
@@ -206,6 +208,16 @@ function create2DSession(containerEl) {
       <div class="inv-slot"></div>
       <div class="inv-slot"></div>
     </section>
+    <div id="minigame-panel" class="minigame-panel hidden">
+      <div id="minigame-title" class="minigame-title"></div>
+      <div class="minigame-track">
+        <div id="minigame-zone" class="minigame-zone hidden"></div>
+        <div id="minigame-fill" class="minigame-fill"></div>
+        <div id="minigame-marker" class="minigame-marker hidden"></div>
+      </div>
+      <div id="minigame-hint" class="minigame-hint"></div>
+    </div>
+    <div id="inspect-box" class="inspect-box hidden"></div>
     <div id="prompt" class="prompt"></div>
     <div class="crt-hud-scanlines" aria-hidden="true"></div>
     <div id="day-fade" class="day-fade" aria-hidden="true"></div>
@@ -227,6 +239,13 @@ function create2DSession(containerEl) {
     inventory: rootEl.querySelector('#inventory'),
     fishIcon: rootEl.querySelector('#fish-icon'),
     fishCount: rootEl.querySelector('#fish-count'),
+    minigamePanel: rootEl.querySelector('#minigame-panel'),
+    minigameTitle: rootEl.querySelector('#minigame-title'),
+    minigameZone: rootEl.querySelector('#minigame-zone'),
+    minigameFill: rootEl.querySelector('#minigame-fill'),
+    minigameMarker: rootEl.querySelector('#minigame-marker'),
+    minigameHint: rootEl.querySelector('#minigame-hint'),
+    inspectBox: rootEl.querySelector('#inspect-box'),
     prompt: rootEl.querySelector('#prompt'),
     result: rootEl.querySelector('#result'),
     dayFade: rootEl.querySelector('#day-fade'),
@@ -244,8 +263,21 @@ function create2DSession(containerEl) {
 
   let audioStarted = false;
   let paused = false;
+  let cutsceneActive = false;
   let disposed = false;
   let rafId = null;
+
+  async function runDayCutscene(dayNum) {
+    if (!playCutscene || disposed) return;
+    cutsceneActive = true;
+    state.keys.clear();
+    bgm.pause();
+    await playCutscene(dayNum);
+    if (disposed) return;
+    cutsceneActive = false;
+    previous = performance.now();
+    if (!paused) startAudio();
+  }
 
   const applyVolumes = () => {
     const master = settings.get('masterVolume') ?? 0.8;
@@ -470,13 +502,24 @@ function create2DSession(containerEl) {
     footstepTimer: 0,
     pickupTimer: 0,
     rabbitWaveTimer: 0,
+    rabbitPos: { x: RABBIT_POS.x, y: RABBIT_POS.y },
+    minigame: null,
+    inspectText: '',
+    inspectTimer: 0,
+    inspectEerie: false,
+    eerieFootprintTimer: 4.5,
+    stalkerVanished: false,
     player: { x: 1440, y: 690, dir: 'down', facing: 1, animation: 'idle', frame: 0, animTime: 0 },
     keys: new Set(),
     objects: {},
     logs: [],
+    treeMeshes: [],
     treeCanopies: [],
     waves: [],
     creekFish: [],
+    smoke: [],
+    embers: [],
+    bursts: [],
     snow: [],
     footprints: [],
     footstepSide: 1,
@@ -515,6 +558,30 @@ function create2DSession(containerEl) {
     state.message = message;
     state.messageTime = duration;
   }
+  function showInspect(text, eerie = false, duration = 3.6) {
+    state.inspectText = text;
+    state.inspectEerie = eerie;
+    state.inspectTimer = duration;
+  }
+  function spawnBurst(x, y, color, count = 10) {
+    for (let i = 0; i < count; i++) {
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(6, 6),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.95, depthTest: false }),
+      );
+      mesh.position.set(x, -y, 4.2);
+      mesh.renderOrder = 8900;
+      scene.add(mesh);
+      const ang = -Math.PI * (0.15 + Math.random() * 0.7);
+      const spd = 65 + Math.random() * 95;
+      state.bursts.push({
+        mesh, x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd - 35,
+        life: 0.55 + Math.random() * 0.3,
+      });
+    }
+  }
   function allChoresDone() { return state.chores.every(choreDone); }
 
   function finishDayIfReady() {
@@ -530,15 +597,10 @@ function create2DSession(containerEl) {
   function currentGoal() {
     for (const chore of state.chores) {
       if (choreDone(chore)) continue;
-      if (state.minute < choreTime(chore)) {
-        if (state.wood < woodNeed()) return `Gather firewood before the next chore at ${clockText(choreTime(chore))}.`;
-        return `Next chore begins at ${clockText(choreTime(chore))}.`;
-      }
       return `${choreName(chore)}.`;
     }
-    if (state.wood < woodNeed()) return `${woodName()}.`;
-    if (state.minute < FIRE_TIME) return 'Wait until 7:35 PM to light the fire.';
-    return 'Place the last log in the fireplace.';
+    if (state.wood < woodNeed()) return `${woodName()} (woods or chopping stump).`;
+    return 'Light the fireplace to warm the cabin.';
   }
 
   function taskLine(text, done, available, unlock = '') {
@@ -562,16 +624,38 @@ function create2DSession(containerEl) {
     if (!state.finished) {
       taskRows.push(taskLine(woodName(), state.wood >= woodNeed(), true));
       for (const chore of state.chores) {
-        taskRows.push(taskLine(choreName(chore), choreDone(chore), state.minute >= choreTime(chore), clockText(choreTime(chore))));
+        taskRows.push(taskLine(choreName(chore), choreDone(chore), true));
       }
-      const fireReady = state.wood >= woodNeed() && state.minute >= FIRE_TIME;
-      taskRows.push(taskLine('Light the fireplace', state.done.fire, fireReady, '7:35 PM'));
+      const fireReady = state.wood >= woodNeed() && allChoresDone();
+      taskRows.push(taskLine('Light the fireplace', state.done.fire, fireReady, 'Finish chores'));
     }
     el.tasks.innerHTML = taskRows.join('');
 
+    if (state.minigame) {
+      el.minigamePanel.classList.remove('hidden');
+      el.minigameTitle.textContent = state.minigame.title;
+      el.minigameHint.textContent = state.minigame.hint;
+      const isTiming = state.minigame.kind === 'chop';
+      el.minigameZone.classList.toggle('hidden', !isTiming);
+      el.minigameMarker.classList.toggle('hidden', !isTiming);
+      el.minigameFill.style.width = isTiming ? '0%' : `${Math.round(state.minigame.fill * 100)}%`;
+      if (isTiming) el.minigameMarker.style.left = `${Math.round(state.minigame.pos * 100)}%`;
+    } else {
+      el.minigamePanel.classList.add('hidden');
+    }
+
+    if (state.inspectTimer > 0 && state.inspectText) {
+      el.inspectBox.textContent = state.inspectText;
+      el.inspectBox.classList.toggle('is-eerie', state.inspectEerie);
+      el.inspectBox.classList.remove('hidden');
+    } else {
+      el.inspectBox.classList.add('hidden');
+    }
+
     const interaction = closestInteraction();
     let promptText = '';
-    if (state.fishing && state.fishWindow > 0) promptText = '[E] Reel in!';
+    if (state.minigame) promptText = state.minigame.kind === 'chop' ? '[E] Chop in gold zone!' : '[E] Tap repeatedly!';
+    else if (state.fishing && state.fishWindow > 0) promptText = '[E] Reel in!';
     else if (state.messageTime > 0) promptText = state.message;
     else if (state.fishing) promptText = 'Line in the water... wait for a bite.';
     else if (interaction && !state.complete && !state.tooCold) promptText = `[E] ${interaction.label}`;
@@ -776,7 +860,7 @@ function create2DSession(containerEl) {
     for (const chore of state.chores) {
       if (choreDone(chore)) continue;
       let pos;
-      if (chore === 'rabbit') pos = RABBIT_POS;
+      if (chore === 'rabbit') pos = state.rabbitPos;
       else if (chore === 'soup') pos = SOUP_POS;
       else if (chore === 'snowman') pos = SNOWMAN_POS;
       else if (chore === 'mitten') pos = state.done.mitten ? LOST_FOUND_POS : { x: objects.mitten.position.x, y: -objects.mitten.position.y };
@@ -785,16 +869,23 @@ function create2DSession(containerEl) {
           ? { x: CABIN_POS.x, y: CABIN_POS.baseY + 25 }
           : { x: objects.decor.position.x, y: -objects.decor.position.y };
       } else pos = FISH_SPOT;
-      const unlocked = state.minute >= choreTime(chore);
       const label = chore === 'decorate' && state.done.decorate === 'found' ? 'Hang the decorations' : choreName(chore);
-      candidates.push({ kind: chore, x: pos.x, y: pos.y, label: unlocked ? label : `${label} (at ${clockText(choreTime(chore))})` });
+      candidates.push({ kind: chore, x: pos.x, y: pos.y, label });
+    }
+    if (state.wood < woodNeed()) {
+      candidates.push({ kind: 'chop', x: STUMP_POS.x, y: STUMP_POS.y, label: 'Chop firewood at stump' });
     }
     const fishingLabel = state.chores.includes('fish') && !state.done.fish ? 'Catch a fish' : 'Fish (optional)';
     candidates.push({ kind: 'fishing', x: FISH_SPOT.x, y: FISH_SPOT.y, label: fishingLabel });
     let fireLabel = state.done.fire ? 'The fireplace is lit' : 'Light the fireplace';
     if (state.wood < woodNeed()) fireLabel = `Gather ${woodNeed() - state.wood} more wood`;
-    else if (state.minute < FIRE_TIME) fireLabel = 'Light the fire at 7:35 PM';
+    else if (!allChoresDone()) fireLabel = 'Finish chores before lighting fire';
     if (!state.done.fire) candidates.push({ kind: 'fire', x: FIRE_POS.x, y: FIRE_POS.y, label: fireLabel });
+
+    // Inspectable GDD story objects (Signpost, Two Bowls, Cabin Door)
+    candidates.push({ kind: 'inspect_sign', x: SIGNPOST_POS.x, y: SIGNPOST_POS.y + 18, label: 'Read signpost' });
+    candidates.push({ kind: 'inspect_bowls', x: TABLE_POS.x, y: TABLE_POS.y + 12, label: 'Check the two bowls' });
+    candidates.push({ kind: 'inspect_cabin', x: CABIN_POS.x, y: CABIN_POS.baseY + 28, label: 'Check cabin door' });
 
     let nearest = null;
     let distance = INTERACT_DISTANCE;
@@ -812,35 +903,142 @@ function create2DSession(containerEl) {
   }
 
   function interact() {
+    if (state.minigame) {
+      const mg = state.minigame;
+      if (mg.kind === 'chop') {
+        if (mg.pos >= 0.34 && mg.pos <= 0.66) {
+          state.wood++;
+          playPickup();
+          spawnBurst(STUMP_POS.x, STUMP_POS.y - 10, 0x9c6844, 12);
+          state.minigame = null;
+          setMessage(`Clean split! (${state.wood}/${woodNeed()} firewood)`);
+        } else {
+          state.minigame = null;
+          setMessage('The axe glanced off the log. Try again!');
+        }
+        updateHud();
+        return;
+      }
+      if (mg.kind === 'fish') {
+        mg.fill = Math.min(1, mg.fill + 0.30);
+        playPickup();
+        spawnBurst(FISH_TARGET.x, FISH_TARGET.y, 0x9cc6ee, 7);
+        if (mg.fill >= 1) {
+          state.fishCaught++;
+          if (state.chores.includes('fish')) {
+            state.done.fish = true;
+            state.minute += 5;
+          }
+          state.fishing = false;
+          state.fishWindow = 0;
+          state.minigame = null;
+          animateNico('idle');
+          setMessage(`Nice catch! Reeled in fish #${state.fishCaught}!`);
+          finishDayIfReady();
+        }
+        updateHud();
+        return;
+      }
+      if (mg.kind === 'soup') {
+        mg.fill = Math.min(1, mg.fill + 0.35);
+        playPickup();
+        spawnBurst(SOUP_POS.x, SOUP_POS.y - 16, 0xe8effa, 8);
+        if (mg.fill >= 1) {
+          state.done.soup = true;
+          state.minute += 5;
+          state.minigame = null;
+          if (objects.soupSteamTex) {
+            objects.soup.material.map = objects.soupSteamTex;
+            objects.soup.material.needsUpdate = true;
+          }
+          setMessage('Warm soup is simmering! (Stand nearby to warm up)');
+          showInspect('Two bowls wait on the table beside the pot. Always room for two.');
+          finishDayIfReady();
+        }
+        updateHud();
+        return;
+      }
+      if (mg.kind === 'snowman') {
+        mg.fill = Math.min(1, mg.fill + 0.35);
+        playPickup();
+        spawnBurst(SNOWMAN_POS.x, SNOWMAN_POS.y + 15, 0xeef5ff, 12);
+        if (mg.fill >= 1) {
+          state.done.snowman = true;
+          state.minute += 5;
+          state.minigame = null;
+          objects.snowman.visible = true;
+          objects.snowPile.visible = false;
+          const smX = SNOWMAN_POS.x;
+          const smY = SNOWMAN_POS.y + 52;
+          const dx = state.player.x - smX;
+          const dy = (state.player.y + 44) - smY;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 52) {
+            const nx = dist > 0.01 ? dx / dist : -1;
+            const ny = dist > 0.01 ? dy / dist : 0;
+            state.player.x = smX + nx * 54;
+            state.player.y = smY + ny * 54 - 44;
+          }
+          setMessage('Nico gives the snowman a carrot nose and a scarf!');
+          finishDayIfReady();
+        }
+        updateHud();
+        return;
+      }
+    }
+
     if (state.fishing) {
       if (state.fishWindow > 0) {
-        state.fishCaught++;
+        state.minigame = {
+          kind: 'fish',
+          fill: 0.28,
+          title: 'FISH ON THE LINE!',
+          hint: 'Tap [E] fast to reel it in!',
+        };
         playPickup();
-        if (state.chores.includes('fish')) state.done.fish = true;
-        state.fishing = false;
-        state.fishWindow = 0;
-        animateNico('idle');
-        setMessage(`Nice catch! You have caught ${state.fishCaught} fish.`);
-        finishDayIfReady();
-      } else if (state.fishWait > 0) setMessage('The bobber is drifting. Wait for a bite!');
+        spawnBurst(FISH_TARGET.x, FISH_TARGET.y, 0x9cc6ee, 10);
+      } else if (state.fishWait > 0) {
+        setMessage('The bobber is drifting. Wait for a bite!');
+      }
       return;
     }
     const item = closestInteraction();
     if (!item) { setMessage('Move closer to something to interact.'); return; }
     switch (item.kind) {
+      case 'chop':
+        state.minigame = {
+          kind: 'chop',
+          pos: 0.05,
+          dir: 1,
+          fill: 0,
+          title: 'CHOPPING STUMP',
+          hint: 'Press [E] inside the gold zone!',
+        };
+        break;
+      case 'inspect_sign':
+        if (state.day === 1) showInspect('"Stay close to home. Keep the fire going."');
+        else if (state.day === 2) showInspect('"Stay close to home. The snow gets deep past the pines."');
+        else if (state.day === 3) showInspect('"Stay close to home. Do not walk past the southern treeline."');
+        else showInspect('"L E T   M E   I N ."', true, 4.2);
+        break;
+      case 'inspect_bowls':
+        if (state.day === 1) showInspect('Two bowls set out for soup. Always room for two.');
+        else showInspect('The second bowl is still completely empty.', state.day >= 3);
+        break;
+      case 'inspect_cabin':
+        if (state.day <= 2) showInspect('The cabin is warm inside. One little door down the hall stays shut.');
+        else if (state.day === 3) showInspect('Wait... wasn\'t there another door on that wall?', true);
+        else showInspect('Something knocked from inside. No... just the winter wind.', true);
+        break;
       case 'fishing':
-        if (state.chores.includes('fish') && !state.done.fish && state.minute < choreTime('fish')) {
-          setMessage(`Fishing time starts at ${clockText(choreTime('fish'))}.`);
-          return;
-        }
         state.fishing = true;
-        state.fishWait = 2 + Math.random() * 3;
+        state.fishWait = 1.6 + Math.random() * 2.2;
         state.fishWindow = 0;
-        state.fishWillBite = Math.random() < 0.5;
+        state.fishWillBite = true;
         state.castFrameTimer = 0;
         state.player.facing = -1;
         animateNico('cast');
-        setMessage('Cast your line... wait for the bobber to dip!');
+        setMessage('Cast your line... watch the creek fish & bobber!');
         break;
       case 'wood': {
         const log = state.logs[item.index];
@@ -850,68 +1048,51 @@ function create2DSession(containerEl) {
         state.pickupTimer = 0.48;
         animateNico('pickup', 0.24);
         playPickup();
+        spawnBurst(log.x, log.y, 0xd8e6fa, 7);
         setMessage(`${woodName()} (${state.wood}/${woodNeed()}).`);
         break;
       }
       case 'rabbit':
-        if (state.minute < choreTime('rabbit')) setMessage(`The rabbit chore starts at ${clockText(choreTime('rabbit'))}.`);
-        else {
-          state.done.rabbit = true;
-          state.rabbitWaveTimer = 3.2;
-          setMessage('The rabbit waves back!');
-        }
+        state.done.rabbit = true;
+        state.minute += 5;
+        state.rabbitWaveTimer = 3.2;
+        setMessage(state.day === 3 ? 'The rabbit waves the exact same way again.' : 'The rabbit waves back and hops closer!');
         break;
       case 'soup':
-        if (state.minute < choreTime('soup')) setMessage(`Soup time starts at ${clockText(choreTime('soup'))}.`);
-        else {
-          state.done.soup = true;
-          if (objects.soupSteamTex) {
-            objects.soup.material.map = objects.soupSteamTex;
-            objects.soup.material.needsUpdate = true;
-          }
-          setMessage('Soup is simmering. Stand nearby to warm up.');
-        }
+        state.minigame = {
+          kind: 'soup',
+          fill: 0.12,
+          title: 'SIMMERING SOUP',
+          hint: 'Tap [E] to stir the warm pot!',
+        };
         break;
       case 'snowman':
-        if (state.minute < choreTime('snowman')) setMessage(`Build the snowman at ${clockText(choreTime('snowman'))}.`);
-        else {
-          state.done.snowman = true;
-          objects.snowman.visible = true;
-          objects.snowPile.visible = false;
-          // Push Nico cleanly outside the newly built snowman collider so he can never get stuck inside it
-          const smX = SNOWMAN_POS.x;
-          const smY = SNOWMAN_POS.y + 52;
-          const dx = state.player.x - smX;
-          const dy = (state.player.y + 44) - smY;
-          const dist = Math.hypot(dx, dy);
-          if (dist < 48) {
-            const nx = dist > 0.01 ? dx / dist : 0;
-            const ny = dist > 0.01 ? dy / dist : 1;
-            state.player.x = smX + nx * 52;
-            state.player.y = smY + ny * 52 - 44;
-          }
-          setMessage('Nico gives the snowman a carrot nose and a scarf.');
-        }
+        state.minigame = {
+          kind: 'snowman',
+          fill: 0.12,
+          title: 'PACKING SNOWMAN',
+          hint: 'Tap [E] to roll & stack the snow!',
+        };
         break;
       case 'mitten':
-        if (state.minute < choreTime('mitten')) setMessage(`Look for the mitten at ${clockText(choreTime('mitten'))}.`);
-        else if (!state.done.mitten) {
+        if (!state.done.mitten) {
           state.done.mitten = 'found';
           objects.mitten.visible = false;
           objects.lostFound.visible = true;
           state.pickupTimer = 0.48;
           animateNico('pickup', 0.24);
           playPickup();
+          spawnBurst(objects.mitten.position.x, -objects.mitten.position.y, 0xe05858, 9);
           setMessage('Nico finds a small red mitten in the snow.');
         } else {
           state.done.mitten = true;
+          state.minute += 5;
           objects.lostFound.visible = false;
           setMessage('The mitten goes safely in the lost and found.');
         }
         break;
       case 'decorate':
-        if (state.minute < choreTime('decorate')) setMessage(`Cabin decorating starts at ${clockText(choreTime('decorate'))}.`);
-        else if (state.done.decorate !== 'found') {
+        if (state.done.decorate !== 'found') {
           state.done.decorate = 'found';
           objects.decor.visible = false;
           state.pickupTimer = 0.48;
@@ -920,6 +1101,7 @@ function create2DSession(containerEl) {
           setMessage('Nico finds the cabin decorations. Bring them back to the cabin.');
         } else {
           state.done.decorate = true;
+          state.minute += 5;
           objects.decor.visible = false;
           objects.garland.visible = true;
           setMessage('Nico hangs warm lights around the cabin.');
@@ -927,14 +1109,16 @@ function create2DSession(containerEl) {
         break;
       case 'fire':
         if (state.wood < woodNeed()) setMessage(`The fire needs ${woodNeed() - state.wood} more piece(s) of wood.`);
-        else if (state.minute < FIRE_TIME) setMessage('The evening is not over yet. Light the fire at 7:35 PM.');
+        else if (!allChoresDone()) setMessage('Finish the other cozy chores before lighting the fire.');
         else {
           state.done.fire = true;
+          state.minute = FIRE_TIME;
           if (objects.fireLit1Tex) {
             objects.fireplace.material.map = objects.fireLit1Tex;
             objects.fireplace.material.needsUpdate = true;
           }
-          setMessage(allChoresDone() ? 'Nico lights the warm fire.' : 'The fire is lit. Finish the remaining cozy chores.');
+          spawnBurst(FIRE_POS.x, FIRE_POS.y - 10, 0xffb854, 14);
+          setMessage('Nico lights the warm fire.');
         }
         break;
     }
@@ -964,6 +1148,10 @@ function create2DSession(containerEl) {
     state.messageTime = 0;
     state.player.x = 1440;
     state.player.y = 690;
+    state.rabbitPos = { x: RABBIT_POS.x, y: RABBIT_POS.y };
+    state.minigame = null;
+    state.inspectTimer = 0;
+    state.stalkerVanished = false;
     animateNico('idle');
     if (objects.soupIdleTex) {
       objects.soup.material.map = objects.soupIdleTex;
@@ -999,6 +1187,7 @@ function create2DSession(containerEl) {
     state.chores = CHORES_BY_DAY[state.day - 1];
     resetDay();
     setMessage('A fresh day, with new cozy chores!');
+    runDayCutscene(state.day);
   }
 
   function updateFishing(delta) {
@@ -1041,7 +1230,7 @@ function create2DSession(containerEl) {
       (state.keys.has('KeyD') || state.keys.has('ArrowRight') ? 1 : 0) - (state.keys.has('KeyA') || state.keys.has('ArrowLeft') ? 1 : 0),
       (state.keys.has('KeyS') || state.keys.has('ArrowDown') ? 1 : 0) - (state.keys.has('KeyW') || state.keys.has('ArrowUp') ? 1 : 0),
     );
-    if (state.fishing) input.set(0, 0);
+    if (state.fishing || state.minigame) input.set(0, 0);
     if (input.lengthSq() > 0) {
       state.footstepTimer -= delta;
       if (state.footstepTimer <= 0) {
@@ -1119,14 +1308,36 @@ function create2DSession(containerEl) {
     el.fireGlow.style.top = `${fireScreen.y}px`;
     el.fireGlow.style.opacity = state.done.fire ? '1' : '0';
 
-    // 5-frame animated winter rabbit (idle ear-twitch, occasional cozy hop, and Day 1 wave!)
+    // 5-frame animated winter rabbit (idle ear-twitch, cozy hop, Day 1 wave, & friendly yard follow!)
     if (objects.rabbitFrames) {
       let rTex = objects.rabbitFrames.idle[0];
       let hopLift = 0;
+      let moving = false;
+
+      // After waving on Day 1, the rabbit hops happily near Nico around the cabin yard!
+      if (state.done.rabbit && state.rabbitWaveTimer <= 0) {
+        const tx = THREE.MathUtils.clamp(player.x - 78, 960, 1880);
+        const ty = THREE.MathUtils.clamp(player.y + 12, 610, 880);
+        const dx = tx - state.rabbitPos.x;
+        const dy = ty - state.rabbitPos.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist > 34) {
+          moving = true;
+          const step = Math.min(dist, 92 * delta);
+          state.rabbitPos.x += (dx / dist) * step;
+          state.rabbitPos.y += (dy / dist) * step;
+          objects.rabbit.scale.x = dx >= 0 ? Math.abs(objects.rabbit.scale.x) : -Math.abs(objects.rabbit.scale.x);
+        }
+      }
+
       if (state.rabbitWaveTimer > 0) {
         state.rabbitWaveTimer = Math.max(0, state.rabbitWaveTimer - delta);
         rTex = Math.floor(state.ambient * 4.5) % 2 === 0 ? objects.rabbitFrames.wave[0] : objects.rabbitFrames.wave[1];
         hopLift = Math.abs(Math.sin(state.ambient * 6.5)) * 4;
+      } else if (moving) {
+        const hp = (state.ambient * 3.4) % 1.0;
+        rTex = hp < 0.6 ? objects.rabbitFrames.hop : objects.rabbitFrames.idle[0];
+        hopLift = Math.sin(hp * Math.PI) * 14;
       } else {
         const hopPhase = state.ambient % 5.6;
         if (hopPhase < 0.42) {
@@ -1140,8 +1351,90 @@ function create2DSession(containerEl) {
         objects.rabbit.material.map = rTex;
         objects.rabbit.material.needsUpdate = true;
       }
-      objects.rabbit.position.y = -(RABBIT_POS.y - hopLift);
+      objects.rabbit.position.x = state.rabbitPos.x;
+      objects.rabbit.position.y = -(state.rabbitPos.y - hopLift);
+      objects.rabbit.renderOrder = 2000 + Math.round((state.rabbitPos.y + 30) * 2);
       objects.rabbit.rotation.z = 0;
+    }
+
+    // Cabin chimney smoke puffs drifting softly into the winter sky
+    for (const puff of state.smoke) {
+      puff.age += delta;
+      if (puff.age > puff.maxAge) {
+        puff.age = 0;
+        puff.x = 1524 + (Math.random() - 0.5) * 10;
+        puff.y = 308;
+      }
+      const p = puff.age / puff.maxAge;
+      puff.x += (12 + Math.sin(state.ambient * 1.4 + puff.phase) * 8) * delta;
+      puff.y -= 26 * delta;
+      puff.mesh.position.set(puff.x, -puff.y, 4.0);
+      puff.mesh.scale.setScalar(0.6 + p * 1.35);
+      puff.mesh.material.opacity = Math.sin(p * Math.PI) * 0.32;
+    }
+
+    // Warm orange embers rising above the lit fireplace
+    for (const emb of state.embers) {
+      emb.mesh.visible = state.done.fire;
+      if (!state.done.fire) continue;
+      emb.age += delta;
+      if (emb.age > emb.maxAge) {
+        emb.age = 0;
+        emb.x = FIRE_POS.x + (Math.random() - 0.5) * 26;
+        emb.y = FIRE_POS.y - 6;
+      }
+      const p = emb.age / emb.maxAge;
+      emb.x += Math.sin(state.ambient * 5 + emb.phase) * 14 * delta;
+      emb.y -= 42 * delta;
+      emb.mesh.position.set(emb.x, -emb.y, 4.1);
+      emb.mesh.material.opacity = (1 - p) * 0.9;
+    }
+
+    // Woodchip / snow / water splash burst particles
+    for (let i = state.bursts.length - 1; i >= 0; i--) {
+      const b = state.bursts[i];
+      b.life -= delta;
+      if (b.life <= 0) {
+        scene.remove(b.mesh);
+        b.mesh.geometry.dispose();
+        b.mesh.material.dispose();
+        state.bursts.splice(i, 1);
+        continue;
+      }
+      b.x += b.vx * delta;
+      b.y += b.vy * delta;
+      b.vy += 260 * delta;
+      b.mesh.position.set(b.x, -b.y, 4.2);
+      b.mesh.material.opacity = Math.min(1, b.life * 1.8);
+    }
+
+    // Day 2–4 Eerie GDD Details!
+    // Day 2+: Mysterious second set of faint footprints near the cabin steps
+    if (state.day >= 2) {
+      state.eerieFootprintTimer -= delta;
+      if (state.eerieFootprintTimer <= 0) {
+        state.eerieFootprintTimer = 6.5 + Math.random() * 5.0;
+        stampFootprint(1440 + (Math.random() - 0.5) * 70, 620 + Math.random() * 65);
+      }
+    }
+    // Day 3: Subtle distant Stalker silhouette peeking past the southern treeline (vanishes if Nico approaches!)
+    if (objects.distantStalker) {
+      const showStalker = state.day === 3 && !state.stalkerVanished;
+      objects.distantStalker.visible = showStalker;
+      if (showStalker) {
+        const distToStalker = Math.hypot(player.x - 1440, player.y - 1475);
+        if (distToStalker < 410) {
+          state.stalkerVanished = true;
+          objects.distantStalker.visible = false;
+          showInspect('Something was standing between the southern pines...', true, 3.4);
+        }
+      }
+    }
+    // Day 4: Flickering cabin lantern glow
+    if (state.day === 4) {
+      el.cabinGlow.style.opacity = Math.sin(state.ambient * 19) > -0.65 ? '0.88' : '0.28';
+    } else {
+      el.cabinGlow.style.opacity = '1';
     }
     objects.snowman.position.y = -(SNOWMAN_POS.y + Math.sin(state.ambient * 1.5 + 1) * 1);
     objects.soup.scale.setScalar(1 + (state.done.soup ? Math.sin(state.ambient * 3.8) * 0.035 : 0));
@@ -1265,6 +1558,27 @@ function create2DSession(containerEl) {
   function advanceGame(delta) {
     state.elapsed += delta;
     state.messageTime = Math.max(0, state.messageTime - delta);
+    state.inspectTimer = Math.max(0, state.inspectTimer - delta);
+
+    // Update active tactile mini-games
+    if (state.minigame) {
+      const mg = state.minigame;
+      if (mg.kind === 'chop') {
+        mg.pos += mg.dir * delta * 1.55;
+        if (mg.pos >= 1) { mg.pos = 1; mg.dir = -1; }
+        else if (mg.pos <= 0) { mg.pos = 0; mg.dir = 1; }
+      } else if (mg.kind === 'fish') {
+        mg.fill = Math.max(0, mg.fill - delta * 0.24);
+        if (mg.fill <= 0) {
+          state.minigame = null;
+          state.fishing = false;
+          state.fishWindow = 0;
+          animateNico('idle');
+          setMessage('The fish slipped off the hook! Cast again.');
+        }
+      }
+    }
+
     if (state.complete) {
       state.finishTimer += delta;
       if (state.finishTimer >= 1) el.dayFade.classList.add('active');
@@ -1342,6 +1656,48 @@ function create2DSession(containerEl) {
       scene.add(group);
       state.creekFish.push({ ...z, group, tail, ripple, phase: idx * 1.7 });
     });
+  }
+
+  function addAtmosphereParticles() {
+    // 1. Cozy cabin chimney smoke puffs
+    for (let i = 0; i < 8; i++) {
+      const mesh = new THREE.Mesh(
+        new THREE.CircleGeometry(10, 8),
+        new THREE.MeshBasicMaterial({ color: 0xc8d6ec, transparent: true, opacity: 0.22, depthTest: false }),
+      );
+      mesh.renderOrder = 8600;
+      scene.add(mesh);
+      state.smoke.push({ mesh, x: 1524, y: 308, age: i * 0.45, maxAge: 3.4, phase: i * 1.1 });
+    }
+    // 2. Warm floating firepit embers (visible once fireplace is lit)
+    for (let i = 0; i < 10; i++) {
+      const mesh = new THREE.Mesh(
+        new THREE.PlaneGeometry(4, 4),
+        new THREE.MeshBasicMaterial({ color: i % 2 === 0 ? 0xffc864 : 0xff7b38, transparent: true, opacity: 0, depthTest: false }),
+      );
+      mesh.visible = false;
+      mesh.renderOrder = 8650;
+      scene.add(mesh);
+      state.embers.push({ mesh, x: FIRE_POS.x, y: FIRE_POS.y, age: i * 0.2, maxAge: 1.8, phase: i * 0.9 });
+    }
+    // 3. Day 3 distant Stalker silhouette peeking past the southern treeline
+    const sg = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.PlaneGeometry(24, 92),
+      new THREE.MeshBasicMaterial({ color: 0x070a14, transparent: true, opacity: 0.92, depthTest: false }),
+    );
+    const scarf = new THREE.Mesh(
+      new THREE.PlaneGeometry(26, 9),
+      new THREE.MeshBasicMaterial({ color: 0x7c1c22, transparent: true, opacity: 0.92, depthTest: false }),
+    );
+    scarf.position.set(0, 18, 0.05);
+    sg.add(body);
+    sg.add(scarf);
+    sg.position.set(1440, -1475, 2.35);
+    sg.renderOrder = 2000 + Math.round(1475 * 2);
+    sg.visible = false;
+    scene.add(sg);
+    objects.distantStalker = sg;
   }
 
   function addSnow() {
@@ -1530,12 +1886,17 @@ function create2DSession(containerEl) {
     setDayProps();
     addWaterWaves();
     addCreekFish();
+    addAtmosphereParticles();
     addSnow();
     await createTreeCanopies();
     if (disposed) return;
     updateCamera();
     updateHud();
-    startAudio();
+    if (playCutscene) {
+      await runDayCutscene(1);
+    } else {
+      startAudio();
+    }
   }
 
   const onResize = () => {
@@ -1550,7 +1911,7 @@ function create2DSession(containerEl) {
   };
 
   const onKeyDown = (event) => {
-    if (paused || disposed) return;
+    if (paused || cutsceneActive || disposed) return;
     startAudio();
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) event.preventDefault();
     state.keys.add(event.code);
@@ -1581,7 +1942,7 @@ function create2DSession(containerEl) {
     rafId = requestAnimationFrame(frame);
     const delta = Math.min((now - previous) / 1000, 0.05);
     previous = now;
-    if (!paused && objects.nico) {
+    if (!paused && !cutsceneActive && objects.nico) {
       try {
         advanceGame(delta);
         updateScene(delta);
@@ -1665,9 +2026,9 @@ function create2DSession(containerEl) {
   };
 }
 
-export function start2D(containerEl) {
+export function start2D(containerEl, options = {}) {
   stop2D();
-  session = create2DSession(containerEl);
+  session = create2DSession(containerEl, options);
 }
 
 export function pause2D() {

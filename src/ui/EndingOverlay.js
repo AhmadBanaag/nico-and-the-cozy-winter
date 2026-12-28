@@ -24,10 +24,8 @@ export class EndingOverlay {
       </div>
 
       <div class="cmd-ending-screen" data-cmd-screen>
-        <div class="cmd-crt-bezel">
-          <canvas class="cmd-crt-canvas" data-cmd-canvas width="860" height="540"></canvas>
-          <div class="cmd-ending-actions" data-cmd-actions></div>
-        </div>
+        <canvas class="cmd-crt-canvas" data-cmd-canvas></canvas>
+        <div class="cmd-ending-actions" data-cmd-actions></div>
       </div>
     `;
 
@@ -46,11 +44,12 @@ export class EndingOverlay {
     this._lines = [];
     this._glitchTimer = 0;
 
-    // Offscreen 2D canvas for crisp CMD terminal text rendering
+    // Offscreen 2D canvas for crisp full-screen 16:9 CMD terminal text rendering
     this._srcCanvas = document.createElement('canvas');
-    this._srcCanvas.width = 860;
-    this._srcCanvas.height = 540;
+    this._srcCanvas.width = 1280;
+    this._srcCanvas.height = 720;
     this._sctx = this._srcCanvas.getContext('2d');
+    this._onResize = () => this._resizeCanvas();
 
     // Lazy WebGL Cylindrical CRT renderer state
     this._gl = null;
@@ -208,6 +207,17 @@ export class EndingOverlay {
     return true;
   }
 
+  _resizeCanvas() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(window.innerWidth * dpr));
+    const h = Math.max(1, Math.floor(window.innerHeight * dpr));
+    if (this._cmdCanvas.width !== w || this._cmdCanvas.height !== h) {
+      this._cmdCanvas.width = w;
+      this._cmdCanvas.height = h;
+    }
+    if (this._gl) this._gl.viewport(0, 0, w, h);
+  }
+
   _redrawTerminalCanvas(now) {
     const ctx = this._sctx;
     const COLORS = {
@@ -218,41 +228,43 @@ export class EndingOverlay {
     };
 
     ctx.fillStyle = '#040507';
-    ctx.fillRect(0, 0, 860, 540);
+    ctx.fillRect(0, 0, 1280, 720);
 
-    // Classic CMD title bar (inset cleanly for curved CRT glass)
+    // Classic CMD title bar (enlarged full-screen, cleanly inset inside cylindrical FOV)
     ctx.fillStyle = '#161a22';
-    ctx.fillRect(28, 22, 804, 30);
+    ctx.fillRect(58, 44, 1164, 40);
     ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-    ctx.strokeRect(28, 22, 804, 30);
-    ctx.font = 'bold 14px Consolas, "Courier New", monospace';
+    ctx.strokeRect(58, 44, 1164, 40);
+    ctx.font = 'bold 20px Consolas, "Courier New", monospace';
     ctx.fillStyle = '#e8ecf4';
-    ctx.fillText('C:\\WINDOWS\\system32\\cmd.exe — NICO.EXE', 42, 42);
+    ctx.fillText('C:\\WINDOWS\\system32\\cmd.exe — NICO.EXE', 78, 70);
     ctx.fillStyle = '#7b8496';
-    ctx.fillText('[SESSION_CLOSED]', 678, 42);
+    ctx.fillText('[SESSION_CLOSED]', 1020, 70);
 
-    ctx.font = '16px Consolas, "Courier New", monospace';
-    let y = 84;
-    let lastX = 44;
+    ctx.font = '23px Consolas, "Courier New", monospace';
+    let y = 132;
+    let lastX = 82;
     let lastY = y;
     for (const ln of this._lines) {
       ctx.fillStyle = COLORS[ln.cls] || COLORS.text;
-      ctx.fillText(ln.text, 44, y);
-      lastX = 44 + ctx.measureText(ln.text).width + 3;
+      ctx.fillText(ln.text, 82, y);
+      lastX = 82 + ctx.measureText(ln.text).width + 6;
       lastY = y;
-      y += 23;
+      y += 33;
     }
 
     // Blinking block cursor
     if (Math.floor(now / 420) % 2 === 0) {
       ctx.fillStyle = '#e8ecf4';
-      ctx.fillRect(lastX, lastY - 14, 10, 17);
+      ctx.fillRect(lastX, lastY - 20, 13, 24);
     }
   }
 
   _startRenderLoop() {
     if (this._rafId) cancelAnimationFrame(this._rafId);
     const hasGL = this._initCylindricalWebGL();
+    this._resizeCanvas();
+    window.addEventListener('resize', this._onResize);
     let prev = performance.now();
 
     const loop = (now) => {
@@ -287,6 +299,7 @@ export class EndingOverlay {
       cancelAnimationFrame(this._rafId);
       this._rafId = null;
     }
+    window.removeEventListener('resize', this._onResize);
     this._lines = [];
     this._glitchTimer = 0;
     this._root.classList.remove('is-visible', 'is-instant');
@@ -341,8 +354,8 @@ export class EndingOverlay {
     this._crtSnapEl.classList.add('is-running');
     this._playCrtPowerOffPop();
 
-    // Hold dead black silence briefly before snapping the Cylindrical CMD monitor on
-    await this._sleep(760);
+    // Hold 3.8 seconds of eerie pitch-black silence before snapping the Cylindrical CMD terminal on
+    await this._sleep(3800);
     if (token !== this._runToken) return;
 
     this._crtSnapEl.classList.remove('is-running');
@@ -467,8 +480,16 @@ export class EndingOverlay {
       btn.type = 'button';
       btn.className = 'cmd-term-btn';
       btn.textContent = def.label;
-      btn.addEventListener('click', () => {
+      btn.addEventListener('click', async () => {
         audioManager.playClick();
+        // Turn off the CMD terminal with the CRT power-off line collapse before leaving!
+        this._cmdActionsEl.classList.remove('is-visible');
+        this._cmdScreenEl.classList.remove('is-active');
+        this._crtSnapEl.classList.remove('is-running');
+        void this._crtSnapEl.offsetWidth;
+        this._crtSnapEl.classList.add('is-running');
+        this._playCrtPowerOffPop();
+        await new Promise((r) => window.setTimeout(r, 340));
         def.action();
       });
       this._cmdActionsEl.appendChild(btn);

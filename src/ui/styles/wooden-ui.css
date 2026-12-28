@@ -33,8 +33,8 @@
 /* Wooden Title Signboard */
 .title-signboard {
   position: relative;
-  width: min(500px, 50vw);
-  min-width: 280px;
+  width: min(440px, 44vw);
+  min-width: 260px;
   margin-top: 0;
   filter: drop-shadow(0 10px 18px rgba(10, 14, 30, 0.58));
   animation: signFloat 6s ease-in-out infinite;
@@ -72,9 +72,9 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 12px;
-  min-width: clamp(204px, 19vw, 248px);
-  padding: 12px 24px 11px;
+  gap: 14px;
+  min-width: clamp(248px, 24vw, 310px);
+  padding: 15px 32px 14px;
   border: 3px solid var(--wood-outline);
   border-radius: 16px 19px 15px 18px / 18px 15px 19px 16px;
   background:
@@ -88,7 +88,7 @@
     linear-gradient(180deg, var(--wood-light) 0%, var(--wood-base) 54%, var(--wood-dark) 100%);
   color: var(--cream-text);
   font-family: var(--font-storybook);
-  font-size: clamp(1.02rem, 1.45vw, 1.28rem);
+  font-size: clamp(1.22rem, 1.85vw, 1.58rem);
   font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -144,15 +144,15 @@
 }
 
 .wood-btn--primary {
-  min-width: clamp(224px, 21.5vw, 274px);
-  padding: 14px 28px 13px;
-  font-size: clamp(1.18rem, 1.75vw, 1.52rem);
+  min-width: clamp(276px, 27vw, 348px);
+  padding: 18px 36px 17px;
+  font-size: clamp(1.42rem, 2.25vw, 1.92rem);
 }
 
 .wood-btn--compact {
-  min-width: 142px;
-  padding: 10px 18px 9px;
-  font-size: 0.94rem;
+  min-width: 160px;
+  padding: 11px 22px 10px;
+  font-size: 1.02rem;
 }
 
 .wood-btn__flake {

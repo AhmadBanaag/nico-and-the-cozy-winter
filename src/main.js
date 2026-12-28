@@ -16,6 +16,7 @@ import { Hud3D } from './ui/Hud3D.js';
 import { ExitScreen } from './ui/ExitScreen.js';
 import { EndingOverlay } from './ui/EndingOverlay.js';
 import { ConfirmDialog } from './ui/ConfirmDialog.js';
+import { DayCutsceneOverlay } from './ui/DayCutsceneOverlay.js';
 import { initButtonSnowFX } from './ui/ButtonSnowFX.js';
 import { start2D, pause2D, resume2D, stop2D } from './game2d/index.js';
 import { start3D, pause3D, resume3D, stop3D } from './game3d/index.js';
@@ -37,6 +38,7 @@ function bootstrap() {
   const hud3d = new Hud3D(uiLayer);
   const exitScreen = new ExitScreen(uiLayer);
   const endingOverlay = new EndingOverlay(uiLayer);
+  const dayCutscene = new DayCutsceneOverlay(uiLayer);
   const transition = new FreezeFoldTransition();
 
   uiState.registerScreens({
@@ -55,7 +57,9 @@ function bootstrap() {
   const initialMode = params.get('mode') === '3d' ? '3d' : '2d';
   uiState.setMode(initialMode);
 
-  const launch3D = () =>
+  const launch3D = async () => {
+    await dayCutscene.playDay(5);
+    if (uiState.state !== 'PLAYING' && uiState.state !== 'LOADING_GAME') return;
     start3D(gameplayLayer, {
       endingOverlay,
       onReturnToMainMenu: () => uiState.showMainMenu(),
@@ -65,13 +69,16 @@ function bootstrap() {
         }
       },
     });
+  };
 
   // Dynamic gameplay hooks route automatically to whichever half (2D or 3D) is currently active
   uiState.registerGameplayHooks({
     start: () => {
       uiState.setMode(initialMode);
       if (uiState.mode === '2d') {
-        start2D(gameplayLayer);
+        start2D(gameplayLayer, {
+          playCutscene: (dayNum) => dayCutscene.playDay(dayNum),
+        });
       } else {
         launch3D();
       }
@@ -79,6 +86,7 @@ function bootstrap() {
     pause: () => (uiState.mode === '2d' ? pause2D() : pause3D()),
     resume: () => (uiState.mode === '2d' ? resume2D() : resume3D()),
     stop: () => {
+      dayCutscene.abort();
       transition.abort();
       stop2D();
       stop3D();

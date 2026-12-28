@@ -243,6 +243,105 @@
   pointer-events: none;
 }
 
+/* Compact 16-bit Pixel Mini-Game Bar (Wood Chopping, Fishing Reel, Soup Stir, Snowman Pack) */
+.game2d-root .minigame-panel {
+  position: absolute;
+  z-index: 13;
+  bottom: 138px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(300px, 76vw);
+  padding: 10px 14px 12px;
+  border: 2px solid var(--g2d-gold);
+  border-radius: 7px;
+  background: rgba(14, 19, 34, 0.94);
+  box-shadow: 0 0 0 2px #0b1020, 0 8px 20px rgba(4, 7, 16, 0.72);
+  text-align: center;
+  pointer-events: none;
+}
+
+.game2d-root .minigame-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--g2d-gold);
+  letter-spacing: 0.04em;
+  margin-bottom: 8px;
+}
+
+.game2d-root .minigame-track {
+  position: relative;
+  height: 16px;
+  border: 2px solid #445378;
+  border-radius: 3px;
+  background: #101628;
+  overflow: hidden;
+}
+
+.game2d-root .minigame-zone {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 36%;
+  width: 28%;
+  background: rgba(240, 190, 114, 0.42);
+  border-left: 2px solid #f0be72;
+  border-right: 2px solid #f0be72;
+}
+
+.game2d-root .minigame-fill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 0%;
+  background: linear-gradient(90deg, #6fa8dc 0%, #f0be72 100%);
+  transition: width 0.06s linear;
+}
+
+.game2d-root .minigame-marker {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 8px;
+  left: 0%;
+  transform: translateX(-50%);
+  background: #ffffff;
+  border: 1px solid #0b1020;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.85);
+}
+
+.game2d-root .minigame-hint {
+  margin-top: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  color: #b7c6e4;
+}
+
+/* Retro Story Inspect Box (subtle GDD clues on signpost, bowls, door) */
+.game2d-root .inspect-box {
+  position: absolute;
+  z-index: 14;
+  bottom: 136px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(500px, 84vw);
+  padding: 12px 18px;
+  border: 2px solid #d4def2;
+  background: rgba(8, 11, 20, 0.94);
+  box-shadow: 0 0 0 2px #05070e;
+  color: #f4f7ff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.45;
+  text-align: center;
+  pointer-events: none;
+}
+
+.game2d-root .inspect-box.is-eerie {
+  border-color: #e86868;
+  color: #ffb8b8;
+}
+
 .game2d-root .result {
   position: absolute;
   z-index: 15;
