@@ -277,7 +277,8 @@ function create2DSession(containerEl) {
     ambient: 0,
     elapsed: 0,
     footstepTimer: 0,
-    player: { x: 1440, y: 690, facing: 1, animation: 'idle', frame: 0, animTime: 0 },
+    pickupTimer: 0,
+    player: { x: 1440, y: 690, dir: 'down', facing: 1, animation: 'idle', frame: 0, animTime: 0 },
     keys: new Set(),
     objects: {},
     logs: [],
@@ -655,6 +656,8 @@ function create2DSession(containerEl) {
         log.visible = false;
         log.mesh.visible = false;
         state.wood++;
+        state.pickupTimer = 0.48;
+        animateNico('pickup', 0.24);
         playPickup();
         setMessage(`${woodName()} (${state.wood}/${woodNeed()}).`);
         break;
@@ -701,6 +704,8 @@ function create2DSession(containerEl) {
           state.done.mitten = 'found';
           objects.mitten.visible = false;
           objects.lostFound.visible = true;
+          state.pickupTimer = 0.48;
+          animateNico('pickup', 0.24);
           playPickup();
           setMessage('Nico finds a small red mitten in the snow.');
         } else {
@@ -714,6 +719,8 @@ function create2DSession(containerEl) {
         else if (state.done.decorate !== 'found') {
           state.done.decorate = 'found';
           objects.decor.visible = false;
+          state.pickupTimer = 0.48;
+          animateNico('pickup', 0.24);
           playPickup();
           setMessage('Nico finds the cabin decorations. Bring them back to the cabin.');
         } else {
@@ -826,6 +833,15 @@ function create2DSession(containerEl) {
   }
 
   function updatePlayer(delta) {
+    if (state.pickupTimer > 0) {
+      state.pickupTimer -= delta;
+      if (state.pickupTimer <= 0) {
+        state.pickupTimer = 0;
+        animateNico('idle');
+      }
+      return;
+    }
+
     const input = new THREE.Vector2(
       (state.keys.has('KeyD') || state.keys.has('ArrowRight') ? 1 : 0) - (state.keys.has('KeyA') || state.keys.has('ArrowLeft') ? 1 : 0),
       (state.keys.has('KeyS') || state.keys.has('ArrowDown') ? 1 : 0) - (state.keys.has('KeyW') || state.keys.has('ArrowUp') ? 1 : 0),
@@ -838,8 +854,14 @@ function create2DSession(containerEl) {
         stampFootprint(state.player.x, state.player.y + 34);
         state.footstepTimer = 0.32;
       }
+      // Track 4-way facing direction (left/right/up/down)
+      if (Math.abs(input.x) >= Math.abs(input.y) && input.x !== 0) {
+        state.player.dir = input.x > 0 ? 'right' : 'left';
+        state.player.facing = Math.sign(input.x);
+      } else if (input.y !== 0) {
+        state.player.dir = input.y > 0 ? 'down' : 'up';
+      }
       input.normalize();
-      state.player.facing = input.x ? Math.sign(input.x) : state.player.facing;
       const dx = input.x * SPEED * delta;
       const dy = input.y * SPEED * delta;
       const next = { x: state.player.x + dx, y: state.player.y + dy };
@@ -848,11 +870,11 @@ function create2DSession(containerEl) {
         if (!isBlocked({ x: state.player.x + dx, y: state.player.y })) state.player.x += dx;
         if (!isBlocked({ x: state.player.x, y: state.player.y + dy })) state.player.y += dy;
       }
-      if (!state.fishing && state.player.animation !== 'walk') animateNico('walk', 0.14);
+      if (!state.fishing && state.player.animation !== 'walk') animateNico('walk', 0.16);
       state.player.animTime -= delta;
       if (!state.fishing && state.player.animTime <= 0) {
-        state.player.frame = 1 - state.player.frame;
-        state.player.animTime = 0.14;
+        state.player.frame = (state.player.frame + 1) % 4; // 0(idle)->1(stepL)->2(idle)->3(stepR)
+        state.player.animTime = 0.16;
       }
     } else if (!state.fishing && state.player.animation !== 'idle') animateNico('idle');
     if (input.lengthSq() === 0) state.footstepTimer = 0;
@@ -868,18 +890,30 @@ function create2DSession(containerEl) {
   function updateScene(delta) {
     state.ambient += delta;
     const player = state.player;
-    const current =
-      player.animation === 'walk'
-        ? player.frame ? objects.nicoWalk2 : objects.nicoWalk1
-        : player.animation === 'cast'
-          ? player.frame ? objects.nicoCast2 : objects.nicoCast1
-          : objects.nicoIdle;
-    objects.nico.material.map = current.material.map;
-    objects.nico.material.needsUpdate = true;
-    const idlePulse = player.animation === 'idle' ? 1 + Math.sin(state.ambient * 2.8) * 0.018 : 1;
-    const walkBounce = player.animation === 'walk' ? 1 + Math.sin(state.ambient * 18) * 0.035 : 1;
-    objects.nico.scale.x = objects.nicoBaseX * player.facing * idlePulse;
-    objects.nico.scale.y = objects.nicoBaseY * idlePulse * walkBounce;
+    const frames = objects.nicoFrames;
+    let activeTex = frames.down[0];
+
+    if (player.animation === 'pickup' && state.pickupTimer > 0) {
+      activeTex = state.pickupTimer > 0.24 ? frames.pickup[0] : frames.pickup[1];
+    } else if (player.animation === 'cast' || state.fishing) {
+      if (state.fishWindow > 0) activeTex = frames.fish[2]; // Bite / reel pose!
+      else activeTex = state.castFrameTimer > 0.22 ? frames.fish[1] : frames.fish[0];
+    } else if (player.animation === 'walk') {
+      const dirSet = frames[player.dir] || frames.down;
+      const seq = [0, 1, 0, 2];
+      activeTex = dirSet[seq[player.frame % 4]];
+    } else {
+      const dirSet = frames[player.dir] || frames.down;
+      activeTex = dirSet[0];
+    }
+
+    if (objects.nico.material.map !== activeTex) {
+      objects.nico.material.map = activeTex;
+      objects.nico.material.needsUpdate = true;
+    }
+    const idlePulse = player.animation === 'idle' ? 1 + Math.sin(state.ambient * 2.8) * 0.015 : 1;
+    objects.nico.scale.x = objects.nicoBaseX * idlePulse;
+    objects.nico.scale.y = objects.nicoBaseY * idlePulse;
     moveSprite(objects.nico, player.x, player.y, 2.5 + player.y * 0.001, 2000 + Math.round((player.y + 44) * 2));
 
     const cabinScreen = screenPosition(CABIN_POS.x, CABIN_POS.y + 85);
@@ -1088,8 +1122,13 @@ function create2DSession(containerEl) {
       soup: 'soup_pot.png', soupSteam: 'soup_pot_steaming.png',
       fireUnlit: 'firepit_unlit.png', fireLit1: 'firepit_lit_1.png', fireLit2: 'firepit_lit_2.png',
       bowls: 'two_bowls.png', snowman: 'snowman.png', snowPile: 'snow_pile.png', mitten: 'mitten.png',
-      lostFound: 'lost_found.png', garland: 'cabin_garland.png', nicoIdle: 'nico.png',
-      nicoWalk1: 'nico_walk_1.png', nicoWalk2: 'nico_walk_2.png', nicoCast1: 'nico_cast_1.png', nicoCast2: 'nico_cast_2.png',
+      lostFound: 'lost_found.png', garland: 'cabin_garland.png',
+      nicoDown0: 'nico_down_0.png', nicoDown1: 'nico_down_1.png', nicoDown2: 'nico_down_2.png',
+      nicoUp0: 'nico_up_0.png', nicoUp1: 'nico_up_1.png', nicoUp2: 'nico_up_2.png',
+      nicoLeft0: 'nico_left_0.png', nicoLeft1: 'nico_left_1.png', nicoLeft2: 'nico_left_2.png',
+      nicoRight0: 'nico_right_0.png', nicoRight1: 'nico_right_1.png', nicoRight2: 'nico_right_2.png',
+      nicoFish0: 'nico_fish_0.png', nicoFish1: 'nico_fish_1.png', nicoFish2: 'nico_fish_2.png',
+      nicoPick0: 'nico_pickup_0.png', nicoPick1: 'nico_pickup_1.png',
     };
     const maps = Object.fromEntries(
       await Promise.all(Object.entries(files).map(async ([key, file]) => [key, await texture(`${ASSETS}${file}`)])),
@@ -1143,16 +1182,17 @@ function create2DSession(containerEl) {
     objects.decor.visible = false;
     objects.garland.visible = false;
 
-    const NICO_SC = 0.88;
-    objects.nicoIdle = addSprite(maps.nicoIdle, 0, 0, NICO_SC, NICO_SC, 2.95, 3900);
-    objects.nicoWalk1 = addSprite(maps.nicoWalk1, 0, 0, NICO_SC, NICO_SC, 2.95, 3900);
-    objects.nicoWalk2 = addSprite(maps.nicoWalk2, 0, 0, NICO_SC, NICO_SC, 2.95, 3900);
-    objects.nicoCast1 = addSprite(maps.nicoCast1, 0, 0, NICO_SC, NICO_SC, 2.95, 3900);
-    objects.nicoCast2 = addSprite(maps.nicoCast2, 0, 0, NICO_SC, NICO_SC, 2.95, 3900);
-    objects.nico = addSprite(maps.nicoIdle, 1440, 690, NICO_SC, NICO_SC, 2.95, 3900);
+    objects.nicoFrames = {
+      down: [maps.nicoDown0, maps.nicoDown1, maps.nicoDown2],
+      up: [maps.nicoUp0, maps.nicoUp1, maps.nicoUp2],
+      left: [maps.nicoLeft0, maps.nicoLeft1, maps.nicoLeft2],
+      right: [maps.nicoRight0, maps.nicoRight1, maps.nicoRight2],
+      fish: [maps.nicoFish0, maps.nicoFish1, maps.nicoFish2],
+      pickup: [maps.nicoPick0, maps.nicoPick1],
+    };
+    objects.nico = addSprite(maps.nicoDown0, 1440, 690, PX, PX, 2.95, 3900);
     objects.nicoBaseY = objects.nico.scale.y;
     objects.nicoBaseX = objects.nico.scale.x;
-    [objects.nicoIdle, objects.nicoWalk1, objects.nicoWalk2, objects.nicoCast1, objects.nicoCast2].forEach((mesh) => { mesh.visible = false; });
     objects.nico.visible = true;
 
     for (let i = 0; i < 5; i++) {
