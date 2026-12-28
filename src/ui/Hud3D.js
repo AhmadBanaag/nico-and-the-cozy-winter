@@ -251,6 +251,7 @@ export class Hud3D {
 
   reset() {
     this.clearDialogue();
+    this._root.classList.remove('is-paused-blur');
     if (this._memoryOverrideTimer) {
       window.clearTimeout(this._memoryOverrideTimer);
       this._memoryOverrideTimer = null;

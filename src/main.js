@@ -2,6 +2,7 @@ import './ui/styles/tokens.css';
 import './ui/styles/wooden-ui.css';
 import './ui/styles/hud2d.css';
 import './ui/styles/hud3d.css';
+import './ui/styles/endings.css';
 
 import { uiState } from './core/UIStateManager.js';
 import { SnowSystem } from './ui/SnowSystem.js';
@@ -11,6 +12,7 @@ import { PauseMenu } from './ui/PauseMenu.js';
 import { Hud2D } from './ui/Hud2D.js';
 import { Hud3D } from './ui/Hud3D.js';
 import { ExitScreen } from './ui/ExitScreen.js';
+import { EndingOverlay } from './ui/EndingOverlay.js';
 import { start2D, pause2D, resume2D, stop2D } from './game2d/index.js';
 import { start3D, pause3D, resume3D, stop3D } from './game3d/index.js';
 
@@ -27,6 +29,7 @@ function bootstrap() {
   const hud2d = new Hud2D(uiLayer);
   const hud3d = new Hud3D(uiLayer);
   const exitScreen = new ExitScreen(uiLayer);
+  const endingOverlay = new EndingOverlay(uiLayer);
 
   uiState.registerScreens({
     snow,
@@ -54,6 +57,8 @@ function bootstrap() {
     uiState.registerGameplayHooks({
       start: () =>
         start3D(gameplayLayer, {
+          endingOverlay,
+          onReturnToMainMenu: () => uiState.showMainMenu(),
           onUnexpectedUnlock: () => {
             if (uiState.state === 'PLAYING') {
               uiState.pauseGame();

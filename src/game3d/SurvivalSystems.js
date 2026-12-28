@@ -315,6 +315,33 @@ export class SurvivalSystems {
     }
   }
 
+  reset() {
+    this.flashlightOn = true;
+    this.flashlightForcedOff = false;
+    this.battery = 1.0;
+    this.warmth = 1.0;
+    this.isWarmingHands = false;
+    this.handRaise = 0.0;
+    this._chillyHintShown = false;
+    this._freezingHintShown = false;
+
+    const initAngle = -Math.PI * 0.5 + (Math.random() - 0.5) * 0.7;
+    this.cabinPos = {
+      x: Math.cos(initAngle) * 180,
+      z: Math.sin(initAngle) * 180,
+    };
+    this._shiftsRemaining = 3;
+    this._shiftThresholdMeters = 75;
+    this.distanceMeters = 180;
+    this._lastMetersEmit = 180;
+    this.cabinDistance = 1.0;
+    this._distanceTraveled = 0;
+    this._hasLastPos = false;
+
+    eventBus.emit('hud3d:warmth', { warmth: 1.0, isWarming: false });
+    eventBus.emit('hud3d:distance', { meters: 180, isClose: false, shifted: false });
+  }
+
   dispose() {
     window.removeEventListener('keydown', this._boundKeyDown);
     window.removeEventListener('keyup', this._boundKeyUp);

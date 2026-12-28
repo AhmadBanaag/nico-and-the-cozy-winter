@@ -212,6 +212,17 @@ export class Collectibles {
     return this.collectedIds.size;
   }
 
+  reset() {
+    this.collectedIds.clear();
+    this._nearestItem = null;
+    for (const item of this._items) {
+      item.spawned = false;
+      item.collected = false;
+      item.group.visible = false;
+    }
+    eventBus.emit('hud3d:prompt', { visible: false });
+  }
+
   dispose() {
     window.removeEventListener('keydown', this._boundKeyDown);
     for (const item of this._items) {

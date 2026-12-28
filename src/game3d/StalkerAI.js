@@ -26,13 +26,14 @@ const STAGE_HINTS = {
 };
 
 const ENCOUNTER_DURATION = 60.0;
-const CAPTURE_DISTANCE = 1.85;
+const CAPTURE_DISTANCE = 2.15;
 
 export class StalkerAI {
-  constructor(psxRenderer, horrorAudio, options = {}) {
+  constructor(psxRenderer, horrorAudio, forestWorld, options = {}) {
     this._psx = psxRenderer;
     this._scene = psxRenderer.scene;
     this._audio = horrorAudio;
+    this._forest = forestWorld;
     this._onCaptured = options.onCaptured || null;
 
     this.root = new THREE.Group();
@@ -44,12 +45,17 @@ export class StalkerAI {
     this._loaded = false;
     this._enabled = true;
 
-    // Encounter state machine: 'COOLDOWN' | 'PRELUDE' | 'ACTIVE' | 'RETREATING' | 'CAPTURED'
+    // Encounter state machine: 'COOLDOWN' | 'PRELUDE' | 'ACTIVE' | 'RETREATING' | 'FINAL_CHASE' | 'CAPTURED'
     this.mode = 'COOLDOWN';
     this.stage = 1;
-    this._timer = 20.0; // Initial grace period before first encounter
+    this._timer = 20.0;
     this._cueTimer = 2.0;
     this._shownHints = new Set();
+
+    // Tree-Peek Lean pose state (smoothly leans sideways when near a pine trunk!)
+    this._leanAngle = 0;
+    this._hunchAngle = 0;
+    this._peekSide = 1;
 
     // Mimic Stage 4 lure position
     this._mimicLurePos = new THREE.Vector3();
@@ -112,7 +118,48 @@ export class StalkerAI {
   reset(graceSeconds = 22.0) {
     this.mode = 'COOLDOWN';
     this._timer = graceSeconds;
+    this._leanAngle = 0;
+    this._hunchAngle = 0;
+    if (this._model) {
+      this._model.scale.setScalar(0.86);
+      this._model.rotation.set(0, 0, 0);
+      this._model.position.set(0, 0, 0);
+    }
     this.root.visible = false;
+  }
+
+  /** Activate Stage 5 relentless pursuit during Final Chase (The Hollow Winter) */
+  startFinalChase(playerPos, forwardDir) {
+    this.stage = 5;
+    this.mode = 'FINAL_CHASE';
+    this.root.position.set(
+      playerPos.x - forwardDir.x * 16.0,
+      0,
+      playerPos.z - forwardDir.z * 16.0,
+    );
+    this.root.visible = true;
+    this._cueTimer = 2.5;
+  }
+
+  /** True Ending: places the Stalker in the morning light & shrinks it into a small figure */
+  setTrueEndingShrink(playerPos, forwardDir, progress01) {
+    this.mode = 'ENDING';
+    this.root.visible = true;
+    this.root.position.set(
+      playerPos.x + forwardDir.x * 7.5,
+      0,
+      playerPos.z + forwardDir.z * 7.5,
+    );
+    this.root.rotation.y = Math.atan2(
+      playerPos.x - this.root.position.x,
+      playerPos.z - this.root.position.z,
+    );
+    if (this._model) {
+      const sc = 0.86 - progress01 * 0.54; // Shrinks down to ~0.32 (small child-like figure)
+      this._model.scale.setScalar(sc);
+      this._model.rotation.set(0, 0, 0);
+      this._model.position.set(0, 0, 0);
+    }
   }
 
   /** Spawns the Stalker at an unsettling distance in the fog around the player */
@@ -188,6 +235,13 @@ export class StalkerAI {
       const awayX = this.root.position.x - playerPos.x;
       const awayZ = this.root.position.z - playerPos.z;
       const dist = Math.hypot(awayX, awayZ) || 1;
+      if (dist <= 1.75) {
+        this.mode = 'CAPTURED';
+        this._audio?.playCaptureShriek();
+        eventBus.emit('stalker:captured', { stage: this.stage });
+        this._onCaptured?.(this.stage);
+        return;
+      }
       this.root.position.x += (awayX / dist) * 5.2 * dt;
       this.root.position.z += (awayZ / dist) * 5.2 * dt;
       this._timer -= dt;
@@ -197,6 +251,37 @@ export class StalkerAI {
         // GDD: 1 to 3 minutes gap, shorter in later stages (tuned tightly for engaging pacing)
         const baseGap = Math.max(38, 82 - this.stage * 12);
         this._timer = baseGap + Math.random() * 35;
+      }
+      return;
+    }
+
+    if (this.mode === 'FINAL_CHASE') {
+      const toPlayerX = playerPos.x - this.root.position.x;
+      const toPlayerZ = playerPos.z - this.root.position.z;
+      const dist = Math.hypot(toPlayerX, toPlayerZ) || 0.001;
+      const dirX = toPlayerX / dist;
+      const dirZ = toPlayerZ / dist;
+
+      // Relentless pursuit: fast enough to terrify, fair enough for sprinting Nico to outpace
+      const chaseSpeed = dist > 15 ? 5.6 : 4.35;
+      this.root.position.x += dirX * chaseSpeed * dt;
+      this.root.position.z += dirZ * chaseSpeed * dt;
+      this.root.rotation.y = Math.atan2(toPlayerX, toPlayerZ);
+
+      // Pose 2: Hunched predatory chase lean + uneven stride
+      if (this._model) {
+        this._hunchAngle += (0.26 - this._hunchAngle) * Math.min(1, dt * 6);
+        this._leanAngle += (0 - this._leanAngle) * Math.min(1, dt * 6);
+        this._model.rotation.x = this._hunchAngle;
+        this._model.rotation.z = Math.sin(elapsedSec * 7.5) * 0.09;
+        this._model.position.y = Math.abs(Math.sin(elapsedSec * 7.5)) * 0.11;
+      }
+
+      if (dist <= CAPTURE_DISTANCE) {
+        this.mode = 'CAPTURED';
+        this._audio?.playCaptureShriek();
+        eventBus.emit('stalker:captured', { stage: 5 });
+        this._onCaptured?.(5);
       }
       return;
     }
@@ -288,11 +373,36 @@ export class StalkerAI {
       this.root.position.z = playerPos.z - dirToPlayerZ * 26.0;
     }
 
-    // Subtle eerie procedural breathing sway & stalk bob
+    // Pose 1 (Tree-Peek Lean) vs Pose 2 (Hunched Stalk):
+    // When near a pine trunk and stalking slowly/watching, lean sideways out from behind the tree!
     if (this._model) {
-      const movingNow = Math.abs(moveSpeed) > 0.3 || Math.abs(circleSpeed) > 0.3;
-      this._model.position.y = movingNow ? Math.abs(Math.sin(elapsedSec * 5.2)) * 0.06 : 0;
-      this._model.rotation.z = Math.sin(elapsedSec * 1.4) * 0.03;
+      const movingFast = Math.abs(moveSpeed) > 1.8;
+      let targetLean = 0;
+      let targetHunch = movingFast ? 0.22 : 0.08;
+
+      if (!movingFast && this._forest) {
+        const nearbyTrees = this._forest.getNearbyColliders(
+          this.root.position.x,
+          this.root.position.z,
+          2.1,
+        );
+        if (nearbyTrees.length > 0) {
+          const tree = nearbyTrees[0];
+          // Lean away from the trunk side so the Stalker peeks out from behind the bark
+          const sideDot = (this.root.position.x - tree.x) * perpX + (this.root.position.z - tree.z) * perpZ;
+          this._peekSide = sideDot >= 0 ? 1 : -1;
+          targetLean = this._peekSide * 0.44 + Math.sin(elapsedSec * 1.8) * 0.04;
+          targetHunch = 0.12;
+        }
+      }
+
+      const blend = Math.min(1, dt * 5.0);
+      this._leanAngle += (targetLean - this._leanAngle) * blend;
+      this._hunchAngle += (targetHunch - this._hunchAngle) * blend;
+
+      this._model.rotation.x = this._hunchAngle;
+      this._model.rotation.z = this._leanAngle + (movingFast ? Math.sin(elapsedSec * 6.5) * 0.07 : Math.sin(elapsedSec * 1.4) * 0.025);
+      this._model.position.y = movingFast ? Math.abs(Math.sin(elapsedSec * 6.5)) * 0.08 : 0;
     }
 
     // Periodic spatial 3D stage sound cue

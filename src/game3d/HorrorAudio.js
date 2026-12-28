@@ -301,7 +301,6 @@ export class HorrorAudio {
     const now = ctx.currentTime;
     const dur = 0.85;
 
-    // Harsh dissonant dual-oscillator shriek + white noise burst
     [680, 742, 1390].forEach((f) => {
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
@@ -319,7 +318,109 @@ export class HorrorAudio {
     });
   }
 
+  /** Three slow, hollow unanswered wooden door knocks in the dark (Bad Ending) */
+  playUnansweredDoorKnocks() {
+    const ctx = audioManager.getContext();
+    const sfxOut = audioManager.getSfxNode();
+    if (!ctx || !sfxOut || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime;
+    [0.0, 0.58, 1.18].forEach((offset) => {
+      const t0 = now + offset;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(145, t0);
+      osc.frequency.exponentialRampToValueAtTime(62, t0 + 0.11);
+
+      gain.gain.setValueAtTime(0.55, t0);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.14);
+
+      osc.connect(gain);
+      gain.connect(sfxOut);
+      osc.start(t0);
+      osc.stop(t0 + 0.16);
+    });
+  }
+
+  /** Roaring blizzard wind layer for Stage 5 Final Chase */
+  startBlizzardRoar() {
+    const ctx = audioManager.getContext();
+    const sfxOut = audioManager.getSfxNode();
+    if (!ctx || !sfxOut || this._blizzardSrc) return;
+
+    const count = ctx.sampleRate * 3;
+    const buf = ctx.createBuffer(1, count, ctx.sampleRate);
+    const data = buf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < count; i++) {
+      last = (last + 0.05 * (Math.random() * 2 - 1)) / 1.05;
+      data[i] = last * 4.5;
+    }
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.value = 480;
+    filter.Q.value = 0.7;
+
+    const gain = ctx.createGain();
+    gain.gain.value = 0.001;
+    gain.gain.linearRampToValueAtTime(0.42, ctx.currentTime + 1.2);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(sfxOut);
+    src.start();
+
+    this._blizzardSrc = src;
+    this._blizzardGain = gain;
+  }
+
+  stopBlizzardRoar() {
+    if (this._blizzardSrc) {
+      try {
+        this._blizzardSrc.stop();
+      } catch {
+        // Already stopped
+      }
+      this._blizzardSrc.disconnect();
+      this._blizzardSrc = null;
+      this._blizzardGain = null;
+    }
+  }
+
+  /** Warm crackling fireplace + gentle sunrise chord for Neutral & True Endings */
+  playWarmEndingChord(isTrueEnding = false) {
+    const ctx = audioManager.getContext();
+    const musicOut = audioManager.getMusicNode();
+    if (!ctx || !musicOut || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime;
+    const notes = isTrueEnding ? [261.63, 329.63, 392.0, 523.25, 659.25] : [261.63, 329.63, 392.0];
+    notes.forEach((freq, i) => {
+      const t0 = now + i * 0.16;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t0);
+
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(0.22, t0 + 0.35);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 4.8);
+
+      osc.connect(gain);
+      gain.connect(musicOut);
+      osc.start(t0);
+      osc.stop(t0 + 5.0);
+    });
+  }
+
   dispose() {
     this._silenceTimer = 0;
+    this.stopBlizzardRoar();
   }
 }
