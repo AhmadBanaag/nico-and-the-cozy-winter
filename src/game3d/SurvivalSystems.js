@@ -1,5 +1,4 @@
 import { eventBus } from '../core/EventBus.js';
-import { audioManager } from '../core/AudioManager.js';
 
 /**
  * Core 3D Survival Mechanics (GDD Day 5):
@@ -14,8 +13,9 @@ const BASE_FLASHLIGHT_INTENSITY = 58.0;
 const BASE_SPILL_INTENSITY = 10.0;
 
 export class SurvivalSystems {
-  constructor(psxRenderer) {
+  constructor(psxRenderer, horrorAudio = null) {
     this._psx = psxRenderer;
+    this._audio = horrorAudio;
 
     // Flashlight state
     this.flashlightOn = true;
@@ -97,11 +97,11 @@ export class SurvivalSystems {
 
   toggleFlashlight() {
     if (this.flashlightForcedOff) {
-      audioManager.playFlashlightClick(false);
+      this._audio?.playFlashlightClick(false);
       return;
     }
     if (!this.flashlightOn && this.battery <= 0.05) {
-      audioManager.playFlashlightClick(false);
+      this._audio?.playFlashlightClick(false);
       eventBus.emit('hud3d:dialogue', {
         text: 'The battery is too cold...',
         durationMs: 2600,
@@ -110,7 +110,7 @@ export class SurvivalSystems {
     }
 
     this.flashlightOn = !this.flashlightOn;
-    audioManager.playFlashlightClick(this.flashlightOn);
+    this._audio?.playFlashlightClick(this.flashlightOn);
     eventBus.emit('survival:flashlight', { on: this.flashlightOn, battery: this.battery });
   }
 
@@ -118,7 +118,7 @@ export class SurvivalSystems {
     this.flashlightForcedOff = Boolean(forced);
     if (this.flashlightForcedOff && this.flashlightOn) {
       this.flashlightOn = false;
-      audioManager.playFlashlightClick(false);
+      this._audio?.playFlashlightClick(false);
     }
   }
 
@@ -216,7 +216,7 @@ export class SurvivalSystems {
       this.handRaise = Math.min(1, this.handRaise + dt * 4.8);
       this._rubSfxTimer -= dt;
       if (this.handRaise > 0.5 && this._rubSfxTimer <= 0) {
-        audioManager.playHandRub();
+        this._audio?.playHandRub();
         this._rubSfxTimer = 0.23;
       }
     } else {
@@ -229,7 +229,7 @@ export class SurvivalSystems {
       this.battery = Math.max(0, this.battery - dt * 0.012);
       if (this.battery <= 0.001) {
         this.flashlightOn = false;
-        audioManager.playFlashlightClick(false);
+        this._audio?.playFlashlightClick(false);
         eventBus.emit('hud3d:dialogue', {
           text: 'The flashlight died in the cold.',
           durationMs: 3200,
@@ -309,7 +309,7 @@ export class SurvivalSystems {
       const chill = 1.0 - this.warmth;
       this._breathTimer -= dt;
       if (this._breathTimer <= 0) {
-        audioManager.playBreath(chill);
+        this._audio?.playColdBreath(chill);
         this._breathTimer = Math.max(1.4, 3.6 - chill * 2.1);
       }
     }

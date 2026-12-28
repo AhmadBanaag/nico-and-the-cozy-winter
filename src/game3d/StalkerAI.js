@@ -57,8 +57,13 @@ export class StalkerAI {
 
     // Tree-Peek Lean pose state (0 = standing/stalking, 1 = full tree-peek holding trunk)
     this._peekBlend = 0;
+    this._wasPeeking = false;
     this._hunchAngle = 0;
     this._peekSide = 1;
+
+    // Animation-synced monster footstep & proximity breathing timers
+    this._stepTimer = 0.4;
+    this._breathTimer = 2.0;
 
     // Mimic Stage 4 lure position
     this._mimicLurePos = new THREE.Vector3();
@@ -207,7 +212,7 @@ export class StalkerAI {
     }
 
     // Immediate opening directional sound cue
-    this._audio?.playStageCue(this.stage, this.root.position);
+    this._audio?.playStageCue(this.stage, this.root.position, playerPos);
     this._cueTimer = 4.2;
 
     eventBus.emit('stalker:encounterStarted', { stage: this.stage });
@@ -286,6 +291,22 @@ export class StalkerAI {
       this.root.position.x += dirX * chaseSpeed * dt;
       this.root.position.z += dirZ * chaseSpeed * dt;
       this.root.rotation.y = Math.atan2(toPlayerX, toPlayerZ);
+
+      // Dynamic chase mixing + stride-synced heavy snow footsteps & raspy chase breathing
+      const closeness = Math.max(0, Math.min(1, 1 - (dist - 3) / 18));
+      this._audio?.setChaseIntensity(0.45 + closeness * 0.55);
+
+      this._stepTimer -= dt * (chaseSpeed / 4.2);
+      if (this._stepTimer <= 0) {
+        this._stepTimer = 0.38 + Math.random() * 0.08;
+        this._audio?.playMonsterFootstep(this.root.position, playerPos, true);
+      }
+
+      this._breathTimer -= dt;
+      if (this._breathTimer <= 0 && dist < 18) {
+        this._breathTimer = Math.max(1.15, 2.5 - closeness * 1.1);
+        this._audio?.playProximityBreath(this.root.position, playerPos, 0.5 + closeness * 0.5);
+      }
 
       // Pose 2: Hunched predatory chase lean + uneven stride
       if (this._model) {
@@ -428,6 +449,35 @@ export class StalkerAI {
       this._peekBlend += ((wantPeek ? 1 : 0) - this._peekBlend) * blend;
       this._hunchAngle += (targetHunch - this._hunchAngle) * blend;
 
+      // Subtle antler-on-bark scrape the moment the Stalker tucks behind a pine trunk
+      if (wantPeek && !this._wasPeeking && dist < 22) {
+        this._audio?.playBarkScrape(this.root.position, playerPos);
+      }
+      this._wasPeeking = wantPeek;
+
+      // Sync heavy snow footsteps with actual Stalker movement speed
+      const actualSpeed = Math.hypot(moveSpeed, circleSpeed);
+      if (actualSpeed > 0.65) {
+        this._stepTimer -= dt * (actualSpeed / 2.6);
+        if (this._stepTimer <= 0) {
+          this._stepTimer = 0.62 + Math.random() * 0.14;
+          this._audio?.playMonsterFootstep(this.root.position, playerPos, actualSpeed > 3.2);
+        }
+      }
+
+      // Proximity-scaled breathing & subtle chase ducking when creature gets close
+      if (dist < 14) {
+        const prox = Math.max(0, Math.min(1, 1 - (dist - 2.5) / 11.5));
+        this._audio?.setChaseIntensity(prox * 0.65);
+        this._breathTimer -= dt;
+        if (this._breathTimer <= 0) {
+          this._breathTimer = Math.max(1.5, 3.4 - prox * 1.6);
+          this._audio?.playProximityBreath(this.root.position, playerPos, 0.35 + prox * 0.65);
+        }
+      } else {
+        this._audio?.setChaseIntensity(0);
+      }
+
       const p = this._peekBlend;
       const s = this._peekSide; // +1 = peeking right, -1 = peeking left
       const idleSway = movingFast ? Math.sin(elapsedSec * 6.5) * 0.07 : Math.sin(elapsedSec * 1.4) * 0.02;
@@ -475,7 +525,7 @@ export class StalkerAI {
     this._cueTimer -= dt;
     if (this._cueTimer <= 0) {
       this._mimicLurePos.set(this.root.position.x, 1.8, this.root.position.z);
-      this._audio?.playStageCue(this.stage, this._mimicLurePos);
+      this._audio?.playStageCue(this.stage, this._mimicLurePos, playerPos);
       this._cueTimer = Math.max(3.2, 6.2 - this.stage * 0.6) + Math.random() * 2.4;
     }
 

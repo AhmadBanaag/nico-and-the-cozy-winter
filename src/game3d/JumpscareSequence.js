@@ -27,7 +27,10 @@ export class JumpscareSequence {
     this.active = false;
     this._time = 0;
     this._onComplete = null;
-    this._shriekPlayed = false;
+    this._lungeAudioPlayed = false;
+    this._grabAudioPlayed = false;
+    this._closeupAudioPlayed = false;
+    this._impactAudioPlayed = false;
 
     this._realRoot = new THREE.Group();
     this._realRoot.visible = false;
@@ -84,7 +87,10 @@ export class JumpscareSequence {
     this.active = true;
     this._time = 0;
     this._onComplete = onComplete;
-    this._shriekPlayed = false;
+    this._lungeAudioPlayed = false;
+    this._grabAudioPlayed = false;
+    this._closeupAudioPlayed = false;
+    this._impactAudioPlayed = false;
 
     this._startPlayerPos = playerPos.clone();
     this._startForward = forwardDir.clone().normalize();
@@ -124,6 +130,10 @@ export class JumpscareSequence {
     // Beat 1 — Approach (0.00..0.22s): Pure PSX form surges forward
     // ------------------------------------------------------------------
     if (t < 0.22) {
+      if (!this._lungeAudioPlayed) {
+        this._lungeAudioPlayed = true;
+        this._audio?.playJumpscareLunge();
+      }
       const p = t / 0.22;
       const dist = 3.1 - p * 0.85; // 3.1m -> 2.25m
       if (this._stalker?.root) {
@@ -184,6 +194,10 @@ export class JumpscareSequence {
     // Beat 3 — Physical Grab (0.58..0.94s): Arms reach forward framing camera, ZERO clipping!
     // ------------------------------------------------------------------
     if (t < 0.94) {
+      if (!this._grabAudioPlayed) {
+        this._grabAudioPlayed = true;
+        this._audio?.playJumpscareGrab();
+      }
       const p = (t - 0.58) / 0.36;
       const ease = 1 - (1 - p) ** 2;
       const dist = 1.75 - ease * 0.23; // 1.75m -> 1.52m
@@ -218,9 +232,9 @@ export class JumpscareSequence {
       const p = (t - 0.94) / 0.50;
       const ease = 1 - (1 - p) ** 2;
 
-      if (!this._shriekPlayed) {
-        this._shriekPlayed = true;
-        this._audio?.playCaptureShriek();
+      if (!this._closeupAudioPlayed) {
+        this._closeupAudioPlayed = true;
+        this._audio?.playJumpscareCloseup();
       }
 
       // Pull camera cleanly into close-up (1.52m -> 1.24m — zero clipping!)
@@ -257,6 +271,10 @@ export class JumpscareSequence {
     // Beat 5 — Final Attack Snap (1.44..1.68s) -> Blackout & 3 Knocks
     // ------------------------------------------------------------------
     if (t < TOTAL_DURATION) {
+      if (!this._impactAudioPlayed) {
+        this._impactAudioPlayed = true;
+        this._audio?.playJumpscareFinalImpact();
+      }
       const p = (t - 1.44) / (TOTAL_DURATION - 1.44);
       // Stays safely outside camera near-plane (1.24m -> 1.12m)
       this._realRoot.position.z = -1.24 + p * 0.12;

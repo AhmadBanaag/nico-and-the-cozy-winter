@@ -2,16 +2,30 @@ import { eventBus } from './EventBus.js';
 import { settings } from './Settings.js';
 
 /**
- * Lightweight Web Audio synthesizer for sincere cozy UI sounds and
- * gentle winter music-box ambience. All gain buses respond live to
- * Settings (Master, Music, SFX).
+ * Global Web Audio Mixer & Bus Manager.
+ *
+ * Hierarchy:
+ *   [uiGain, playerGain, monsterGain, ambientGain] -> sfxGain  \
+ *                                                                -> limiter (DynamicsCompressor) -> masterGain -> destination
+ *   [musicGain] -----------------------------------------------/
+ *
+ * All gain buses respond live to Settings (Master, Music, SFX), support
+ * smooth dynamic ducking during chases/grabs/silence, and protect against clipping.
  */
 class AudioManager {
   constructor() {
     this._ctx = null;
     this._masterGain = null;
+    this._limiter = null;
     this._musicGain = null;
     this._sfxGain = null;
+
+    // Dedicated 3D horror sub-buses for clean dynamic mixing
+    this._ambientGain = null;
+    this._playerGain = null;
+    this._monsterGain = null;
+    this._uiGain = null;
+
     this._musicTimer = null;
     this._musicPlaying = false;
     this._noteIndex = 0;
@@ -36,11 +50,35 @@ class AudioManager {
       this._ctx = new AudioCtx();
 
       this._masterGain = this._ctx.createGain();
+      this._limiter = this._ctx.createDynamicsCompressor();
+      this._limiter.threshold.value = -6.0;
+      this._limiter.knee.value = 12.0;
+      this._limiter.ratio.value = 8.0;
+      this._limiter.attack.value = 0.004;
+      this._limiter.release.value = 0.14;
+
       this._musicGain = this._ctx.createGain();
       this._sfxGain = this._ctx.createGain();
 
-      this._musicGain.connect(this._masterGain);
-      this._sfxGain.connect(this._masterGain);
+      this._ambientGain = this._ctx.createGain();
+      this._playerGain = this._ctx.createGain();
+      this._monsterGain = this._ctx.createGain();
+      this._uiGain = this._ctx.createGain();
+
+      // Default sub-bus balance (priority: Monster > Player > Ambient)
+      this._ambientGain.gain.value = 0.82;
+      this._playerGain.gain.value = 0.95;
+      this._monsterGain.gain.value = 1.05;
+      this._uiGain.gain.value = 0.85;
+
+      this._ambientGain.connect(this._sfxGain);
+      this._playerGain.connect(this._sfxGain);
+      this._monsterGain.connect(this._sfxGain);
+      this._uiGain.connect(this._sfxGain);
+
+      this._sfxGain.connect(this._limiter);
+      this._musicGain.connect(this._limiter);
+      this._limiter.connect(this._masterGain);
       this._masterGain.connect(this._ctx.destination);
 
       this._applyVolumes(settings.getAll());
@@ -66,18 +104,48 @@ class AudioManager {
     return this._musicGain;
   }
 
+  getBus(name) {
+    this.unlock();
+    if (name === 'ambient') return this._ambientGain;
+    if (name === 'player') return this._playerGain;
+    if (name === 'monster') return this._monsterGain;
+    if (name === 'ui') return this._uiGain;
+    if (name === 'music') return this._musicGain;
+    return this._sfxGain;
+  }
+
+  /**
+   * Smoothly ducks environmental ambience (e.g. during chases, grabs, or total silence)
+   * without abruptly cutting off active spatial sources.
+   */
+  setAmbientMix(level, timeConstant = 0.18) {
+    if (!this._ambientGain || !this._ctx) return;
+    const clamped = Math.max(0, Math.min(1.2, level));
+    this._ambientGain.gain.setTargetAtTime(clamped * 0.82, this._ctx.currentTime, timeConstant);
+  }
+
+  setPlayerMix(level, timeConstant = 0.12) {
+    if (!this._playerGain || !this._ctx) return;
+    const clamped = Math.max(0, Math.min(1.2, level));
+    this._playerGain.gain.setTargetAtTime(clamped * 0.95, this._ctx.currentTime, timeConstant);
+  }
+
   _applyVolumes(s) {
     if (!this._ctx) return;
     const now = this._ctx.currentTime;
     this._masterGain.gain.setTargetAtTime(s.masterVolume, now, 0.03);
-    this._musicGain.gain.setTargetAtTime(s.musicVolume * 0.22, now, 0.05);
-    this._sfxGain.gain.setTargetAtTime(s.sfxVolume * 0.55, now, 0.03);
+    this._musicGain.gain.setTargetAtTime(s.musicVolume * 0.24, now, 0.05);
+    this._sfxGain.gain.setTargetAtTime(s.sfxVolume * 0.72, now, 0.03);
   }
+
+  // ------------------------------------------------------------------
+  // Cozy Wooden UI Sounds (Main Menu, Settings, Pause)
+  // ------------------------------------------------------------------
 
   /** Soft wooden knock for button hover */
   playHover() {
     this.unlock();
-    if (!this._ctx) return;
+    if (!this._ctx || this._ctx.state !== 'running') return;
     const now = this._ctx.currentTime;
 
     const osc = this._ctx.createOscillator();
@@ -86,11 +154,11 @@ class AudioManager {
     osc.frequency.setValueAtTime(340, now);
     osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
 
-    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.setValueAtTime(0.16, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
 
     osc.connect(gain);
-    gain.connect(this._sfxGain);
+    gain.connect(this._uiGain);
     osc.start(now);
     osc.stop(now + 0.06);
   }
@@ -98,7 +166,7 @@ class AudioManager {
   /** Warm wooden plank tap for button click */
   playClick() {
     this.unlock();
-    if (!this._ctx) return;
+    if (!this._ctx || this._ctx.state !== 'running') return;
     const now = this._ctx.currentTime;
 
     const osc = this._ctx.createOscillator();
@@ -106,19 +174,19 @@ class AudioManager {
     const gain = this._ctx.createGain();
 
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(260, now);
-    osc.frequency.exponentialRampToValueAtTime(140, now + 0.085);
+    osc.frequency.setValueAtTime(255, now);
+    osc.frequency.exponentialRampToValueAtTime(138, now + 0.085);
 
     overtone.type = 'sine';
-    overtone.frequency.setValueAtTime(520, now);
-    overtone.frequency.exponentialRampToValueAtTime(310, now + 0.06);
+    overtone.frequency.setValueAtTime(510, now);
+    overtone.frequency.exponentialRampToValueAtTime(300, now + 0.06);
 
-    gain.gain.setValueAtTime(0.4, now);
+    gain.gain.setValueAtTime(0.36, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
 
     osc.connect(gain);
     overtone.connect(gain);
-    gain.connect(this._sfxGain);
+    gain.connect(this._uiGain);
 
     osc.start(now);
     overtone.start(now);
@@ -129,17 +197,17 @@ class AudioManager {
   /** Soft chime when saving settings */
   playConfirm() {
     this.unlock();
-    if (!this._ctx) return;
+    if (!this._ctx || this._ctx.state !== 'running') return;
     const now = this._ctx.currentTime;
     [523.25, 659.25].forEach((freq, idx) => {
       const osc = this._ctx.createOscillator();
       const gain = this._ctx.createGain();
       osc.type = 'sine';
       osc.frequency.setValueAtTime(freq, now + idx * 0.07);
-      gain.gain.setValueAtTime(0.24, now + idx * 0.07);
+      gain.gain.setValueAtTime(0.22, now + idx * 0.07);
       gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.07 + 0.25);
       osc.connect(gain);
-      gain.connect(this._sfxGain);
+      gain.connect(this._uiGain);
       osc.start(now + idx * 0.07);
       osc.stop(now + idx * 0.07 + 0.26);
     });
@@ -185,204 +253,6 @@ class AudioManager {
       window.clearTimeout(this._musicTimer);
       this._musicTimer = null;
     }
-  }
-
-  /** Synthesized snow crunch footstep (quiet when walking, louder when running) */
-  playSnowStep(isRunning = false) {
-    this.unlock();
-    if (!this._ctx || this._ctx.state !== 'running') return;
-    const now = this._ctx.currentTime;
-    const duration = isRunning ? 0.11 : 0.14;
-    const sampleCount = Math.floor(this._ctx.sampleRate * duration);
-    const buffer = this._ctx.createBuffer(1, sampleCount, this._ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-
-    for (let i = 0; i < sampleCount; i++) {
-      const env = Math.sin((i / sampleCount) * Math.PI);
-      data[i] = (Math.random() * 2 - 1) * env;
-    }
-
-    const noise = this._ctx.createBufferSource();
-    noise.buffer = buffer;
-
-    const filter = this._ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(isRunning ? 1350 : 920 + Math.random() * 180, now);
-    filter.Q.setValueAtTime(1.1, now);
-
-    const gain = this._ctx.createGain();
-    gain.gain.setValueAtTime(isRunning ? 0.36 : 0.16, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-
-    noise.connect(filter);
-    filter.connect(gain);
-    gain.connect(this._sfxGain);
-    noise.start(now);
-    noise.stop(now + duration + 0.01);
-  }
-
-  /** Subtle cold winter wind bed for the 3D PSX forest */
-  startForestWind() {
-    this.unlock();
-    if (!this._ctx || this._windSource) return;
-
-    const sampleCount = this._ctx.sampleRate * 3;
-    const buffer = this._ctx.createBuffer(1, sampleCount, this._ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-    let last = 0;
-    for (let i = 0; i < sampleCount; i++) {
-      const white = Math.random() * 2 - 1;
-      last = (last + 0.03 * white) / 1.03;
-      data[i] = last * 3.2;
-    }
-
-    const source = this._ctx.createBufferSource();
-    source.buffer = buffer;
-    source.loop = true;
-
-    const filter = this._ctx.createBiquadFilter();
-    filter.type = 'lowpass';
-    filter.frequency.value = 340;
-
-    const gain = this._ctx.createGain();
-    gain.gain.value = 0.16;
-
-    source.connect(filter);
-    filter.connect(gain);
-    gain.connect(this._sfxGain);
-    source.start();
-
-    this._windSource = source;
-    this._windGain = gain;
-  }
-
-  setForestWindMuted(muted) {
-    if (!this._windGain || !this._ctx) return;
-    this._windGain.gain.setTargetAtTime(muted ? 0.0 : 0.16, this._ctx.currentTime, 0.08);
-  }
-
-  stopForestWind() {
-    if (this._windSource) {
-      try {
-        this._windSource.stop();
-      } catch {
-        // Already stopped
-      }
-      this._windSource.disconnect();
-      this._windSource = null;
-      this._windGain = null;
-    }
-  }
-
-  /** Crisp mechanical switch click for toggling the flashlight */
-  playFlashlightClick(turningOn = true) {
-    this.unlock();
-    if (!this._ctx || this._ctx.state !== 'running') return;
-    const now = this._ctx.currentTime;
-
-    const osc = this._ctx.createOscillator();
-    const gain = this._ctx.createGain();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(turningOn ? 1150 : 820, now);
-    osc.frequency.exponentialRampToValueAtTime(turningOn ? 520 : 320, now + 0.035);
-
-    gain.gain.setValueAtTime(0.22, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
-
-    osc.connect(gain);
-    gain.connect(this._sfxGain);
-    osc.start(now);
-    osc.stop(now + 0.045);
-  }
-
-  /** Cold heavy breathing sound scaled by chill intensity (0..1) */
-  playBreath(intensity = 0.5) {
-    this.unlock();
-    if (!this._ctx || this._ctx.state !== 'running') return;
-    const now = this._ctx.currentTime;
-    const duration = 0.55 + intensity * 0.25;
-    const sampleCount = Math.floor(this._ctx.sampleRate * duration);
-    const buffer = this._ctx.createBuffer(1, sampleCount, this._ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-
-    for (let i = 0; i < sampleCount; i++) {
-      const t = i / sampleCount;
-      const env = Math.sin(t * Math.PI) ** 1.6;
-      data[i] = (Math.random() * 2 - 1) * env;
-    }
-
-    const noise = this._ctx.createBufferSource();
-    noise.buffer = buffer;
-
-    const filter = this._ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(620 + intensity * 260, now);
-    filter.Q.setValueAtTime(2.4, now);
-
-    const gain = this._ctx.createGain();
-    gain.gain.setValueAtTime(0.06 + intensity * 0.16, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-
-    noise.connect(filter);
-    filter.connect(gain);
-    gain.connect(this._sfxGain);
-    noise.start(now);
-    noise.stop(now + duration + 0.02);
-  }
-
-  /** Soft muffled wool-mitten rubbing sound while warming hands (Hold H) */
-  playHandRub() {
-    this.unlock();
-    if (!this._ctx || this._ctx.state !== 'running') return;
-    const now = this._ctx.currentTime;
-    const duration = 0.16;
-    const sampleCount = Math.floor(this._ctx.sampleRate * duration);
-    const buffer = this._ctx.createBuffer(1, sampleCount, this._ctx.sampleRate);
-    const data = buffer.getChannelData(0);
-
-    for (let i = 0; i < sampleCount; i++) {
-      const env = Math.sin((i / sampleCount) * Math.PI);
-      data[i] = (Math.random() * 2 - 1) * env;
-    }
-
-    const noise = this._ctx.createBufferSource();
-    noise.buffer = buffer;
-
-    const filter = this._ctx.createBiquadFilter();
-    filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(520 + Math.random() * 140, now);
-    filter.Q.setValueAtTime(1.4, now);
-
-    const gain = this._ctx.createGain();
-    gain.gain.setValueAtTime(0.14, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-
-    noise.connect(filter);
-    filter.connect(gain);
-    gain.connect(this._sfxGain);
-    noise.start(now);
-    noise.stop(now + duration + 0.01);
-  }
-
-  /** Soft wistful chime when recovering one of Wren's 4 memory items */
-  playMemoryChime() {
-    this.unlock();
-    if (!this._ctx || this._ctx.state !== 'running') return;
-    const now = this._ctx.currentTime;
-    [523.25, 659.25, 783.99].forEach((freq, idx) => {
-      const osc = this._ctx.createOscillator();
-      const gain = this._ctx.createGain();
-      osc.type = 'sine';
-      const t0 = now + idx * 0.12;
-      osc.frequency.setValueAtTime(freq, t0);
-      gain.gain.setValueAtTime(0.001, t0);
-      gain.gain.linearRampToValueAtTime(0.22, t0 + 0.02);
-      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.85);
-      osc.connect(gain);
-      gain.connect(this._sfxGain);
-      osc.start(t0);
-      osc.stop(t0 + 0.9);
-    });
   }
 }
 

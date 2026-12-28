@@ -9,7 +9,6 @@ import { HorrorAudio } from './HorrorAudio.js';
 import { StalkerAI } from './StalkerAI.js';
 import { FinalChase } from './FinalChase.js';
 import { JumpscareSequence } from './JumpscareSequence.js';
-import { audioManager } from '../core/AudioManager.js';
 import { eventBus } from '../core/EventBus.js';
 
 /**
@@ -73,7 +72,7 @@ function triggerBadEnding() {
   stalker?.setEnabled(false);
   finalChase?.reset();
   horrorAudio?.stopBlizzardRoar();
-  audioManager.setForestWindMuted(true);
+  horrorAudio?.setAmbientMuted(true);
   updateLockHint();
 
   // Hide 3D HUD during physical 3D jumpscare attack
@@ -105,7 +104,7 @@ function triggerBadEnding() {
         survival.setEnabled(true);
         collectibles.setEnabled(true);
         stalker.setEnabled(true);
-        audioManager.setForestWindMuted(false);
+        horrorAudio?.setAmbientMuted(false);
         updateLockHint();
 
         eventBus.emit('hud3d:dialogue', {
@@ -131,7 +130,7 @@ function triggerDoorEnding() {
   player?.releaseLock();
   survival?.setEnabled(false);
   collectibles?.setEnabled(false);
-  audioManager.setForestWindMuted(true);
+  horrorAudio?.setAmbientMuted(true);
   updateLockHint();
 
   const memoryCount = collectibles ? collectibles.getCollectedCount() : 0;
@@ -177,7 +176,7 @@ function triggerDoorEnding() {
         survival.setEnabled(true);
         collectibles.setEnabled(true);
         stalker.setEnabled(true);
-        audioManager.setForestWindMuted(false);
+        horrorAudio?.setAmbientMuted(false);
         updateLockHint();
       },
       onMainMenu: () => onReturnToMainMenuRef?.(),
@@ -301,10 +300,10 @@ export function start3D(containerEl, { onUnexpectedUnlock, endingOverlay, onRetu
     enableEnvironmentalShifts: true,
   });
 
-  survival = new SurvivalSystems(psxRenderer);
-  footprints = new Footprints(psxRenderer);
-  collectibles = new Collectibles(psxRenderer);
   horrorAudio = new HorrorAudio();
+  survival = new SurvivalSystems(psxRenderer, horrorAudio);
+  footprints = new Footprints(psxRenderer);
+  collectibles = new Collectibles(psxRenderer, horrorAudio);
   stalker = new StalkerAI(psxRenderer, horrorAudio, forestWorld, {
     onCaptured: () => triggerBadEnding(),
   });
@@ -315,7 +314,10 @@ export function start3D(containerEl, { onUnexpectedUnlock, endingOverlay, onRetu
 
   player = new PlayerController(psxRenderer.camera, psxRenderer.canvas, forestWorld, {
     onStep: (isRunning) => {
-      audioManager.playSnowStep(isRunning);
+      horrorAudio?.playPlayerStep(isRunning, {
+        inDeepSnow: Boolean(finalChase?.inDeepSnow),
+        speedRatio: player ? Math.min(1.1, player.movementSpeed / 2.2) : 1.0,
+      });
       footprints?.addPlayerStep(player.position, player.rotation.y);
       eventBus.emit('player:step', { isRunning, position: player.position.clone() });
     },
@@ -341,7 +343,7 @@ export function start3D(containerEl, { onUnexpectedUnlock, endingOverlay, onRetu
   player.setEnabled(true);
   survival.setEnabled(true);
   collectibles.setEnabled(true);
-  audioManager.startForestWind();
+  horrorAudio.startAmbience();
 
   introHintTimer = window.setTimeout(() => {
     if (running && !paused && !inEnding) {
@@ -367,7 +369,6 @@ export function pause3D() {
   collectibles?.setEnabled(false);
   stalker?.setEnabled(false);
   horrorAudio?.setPaused(true);
-  audioManager.setForestWindMuted(true);
   updateLockHint();
 }
 
@@ -381,7 +382,6 @@ export function resume3D() {
   collectibles?.setEnabled(true);
   stalker?.setEnabled(true);
   horrorAudio?.setPaused(false);
-  audioManager.setForestWindMuted(false);
   updateLockHint();
 }
 
@@ -406,7 +406,6 @@ export function stop3D() {
   }
 
   endingOverlayRef?.clear();
-  audioManager.stopForestWind();
 
   jumpscare?.dispose();
   finalChase?.dispose();

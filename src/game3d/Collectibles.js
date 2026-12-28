@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import { eventBus } from '../core/EventBus.js';
-import { audioManager } from '../core/AudioManager.js';
 
 /**
  * The 4 Optional Memory Collectibles Hidden in the Forest (GDD Day 5):
@@ -18,24 +17,28 @@ const MEMORY_DEFS = [
   {
     id: 'mitten',
     label: 'red mitten',
+    material: 'fabric',
     spawnAtDistance: 0.96, // Spawns shortly after start so player discovers the mechanic naturally
     whisper: "Wren's red mitten.",
   },
   {
     id: 'bowl',
     label: 'wooden bowl',
+    material: 'wood',
     spawnAtDistance: 0.72,
     whisper: 'The second bowl.',
   },
   {
     id: 'sled',
     label: 'toy sled',
+    material: 'wood_metal',
     spawnAtDistance: 0.48,
     whisper: 'Her little wooden sled.',
   },
   {
     id: 'drawing',
     label: "child's drawing",
+    material: 'paper',
     spawnAtDistance: 0.24,
     whisper: 'A drawing of two kids by a cabin.',
   },
@@ -44,9 +47,10 @@ const MEMORY_DEFS = [
 const PICKUP_RADIUS = 2.6;
 
 export class Collectibles {
-  constructor(psxRenderer) {
+  constructor(psxRenderer, horrorAudio = null) {
     this._psx = psxRenderer;
     this._scene = psxRenderer.scene;
+    this._audio = horrorAudio;
 
     this._items = []; // { def, group, light, collected, spawned }
     this.collectedIds = new Set();
@@ -147,7 +151,8 @@ export class Collectibles {
     this.collectedIds.add(item.def.id);
     this._nearestItem = null;
 
-    audioManager.playMemoryChime();
+    // Physical 4-stage snow displacement + material-specific pickup Foley
+    this._audio?.playSnowPickup(item.def.material);
     eventBus.emit('hud3d:prompt', { visible: false });
     eventBus.emit('hud3d:dialogue', {
       text: item.def.whisper,
