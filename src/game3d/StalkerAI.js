@@ -22,16 +22,16 @@ const STAGE_HINTS = {
   1: 'Something is moving in the pines. Keep looking at it and back away.',
   2: "It can't see. Walk slowly, or stand still.",
   3: "It's drawn to light. Turn off the flashlight [F].",
-  4: "That isn't her voice. Don't answer. Walk away.",
 };
 
 // Distance-based encounter windows along normalized cabinDistance (1.0 = start -> 0.0 = cabin)
+// Evenly spaced across the 3 stalking stages before the Final Chase (The Hollow Winter):
 const STAGE_WINDOWS = {
-  1: { triggerAt: 0.94, clearProgress: 0.13 },
-  2: { triggerAt: 0.74, clearProgress: 0.14 },
-  3: { triggerAt: 0.49, clearProgress: 0.14 },
-  4: { triggerAt: 0.24, clearProgress: 0.13 },
+  1: { triggerAt: 0.90, clearProgress: 0.18 },
+  2: { triggerAt: 0.62, clearProgress: 0.18 },
+  3: { triggerAt: 0.34, clearProgress: 0.18 },
 };
+const MAX_STALK_STAGE = 3;
 const CAPTURE_DISTANCE = 2.15;
 
 export class StalkerAI {
@@ -201,7 +201,7 @@ export class StalkerAI {
 
   /** Spawns the Stalker at an unsettling distance in the fog around the player */
   _spawnForEncounter(playerPos, forwardDir, stage) {
-    this.stage = Math.min(4, Math.max(1, stage));
+    this.stage = Math.min(MAX_STALK_STAGE, Math.max(1, stage));
 
     // Stage 1 spawns slightly ahead/off-angle so the player spots it in the flashlight;
     // later stages spawn at trickier flanking angles.
@@ -249,9 +249,9 @@ export class StalkerAI {
 
     const cabinDist = survivalState.cabinDistance ?? 1.0;
 
-    // Distance-driven encounter trigger: spawn each stage as Nico gets closer to the cabin
+    // Distance-driven encounter trigger: spawn Stages 1–3 evenly as Nico closes in on the cabin
     if (this.mode === 'WAITING') {
-      for (let s = 1; s <= 4; s++) {
+      for (let s = 1; s <= MAX_STALK_STAGE; s++) {
         if (!this._completedStages.has(s) && cabinDist <= STAGE_WINDOWS[s].triggerAt) {
           this._pendingStage = s;
           this.mode = 'PRELUDE';
@@ -366,7 +366,7 @@ export class StalkerAI {
 
     // --- ACTIVE DISTANCE-DRIVEN ENCOUNTER ---
     // The Stalker retreats once Nico pushes closer to the cabin by the stage's required distance!
-    const win = STAGE_WINDOWS[this.stage] || STAGE_WINDOWS[4];
+    const win = STAGE_WINDOWS[this.stage] || STAGE_WINDOWS[MAX_STALK_STAGE];
     const progressMade = this._encounterStartCabinDist - cabinDist;
     if (progressMade >= win.clearProgress) {
       this._completedStages.add(this.stage);
@@ -422,7 +422,7 @@ export class StalkerAI {
       } else {
         circleSpeed = 0.75; // Player is standing still — safe
       }
-    } else if (this.stage === 3) {
+    } else {
       // Stage 3 — The Seeker: Drawn to flashlight beam (+ mixed rule: loud running)
       if (survivalState.flashlightOn) {
         moveSpeed = 3.85;
@@ -432,21 +432,6 @@ export class StalkerAI {
         // Flashlight is OFF — loses track and drifts cautiously around
         moveSpeed = dist < 10 ? -0.6 : 0.0;
         circleSpeed = 1.3;
-      }
-    } else {
-      // Stage 4 — The Mimic: Lures with Wren's voice; walking toward it closes the trap,
-      // walking away keeps you safe (+ mixed rule: flashlight speeds it up slightly)
-      const movingTowardStalker =
-        playerState.isMoving && viewDot > 0.35;
-      if (movingTowardStalker) {
-        moveSpeed = 4.25;
-      } else if (survivalState.flashlightOn && isInPlayerView) {
-        moveSpeed = 2.5;
-      } else if (playerState.isMoving && viewDot < -0.15) {
-        // Walking away from the voice -> safely outpacing it
-        moveSpeed = 0.65;
-      } else {
-        moveSpeed = 1.25;
       }
     }
 

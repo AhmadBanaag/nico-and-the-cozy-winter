@@ -127,11 +127,10 @@ export class SurvivalSystems {
   }
 
   getCurrentStage() {
-    if (this.cabinDistance <= 0.05) return 5;
-    if (this.cabinDistance <= 0.25) return 4;
-    if (this.cabinDistance <= 0.50) return 3;
-    if (this.cabinDistance <= 0.75) return 2;
-    return 1;
+    if (this.cabinDistance <= 0.14) return 5; // Final Chase (The Hollow Winter)
+    if (this.cabinDistance <= 0.34) return 3; // The Seeker
+    if (this.cabinDistance <= 0.62) return 2; // The Listener
+    return 1; // The Shape
   }
 
   getState() {
