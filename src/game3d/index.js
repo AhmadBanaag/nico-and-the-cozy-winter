@@ -62,6 +62,7 @@ function loop(now) {
 
     forestWorld.update(player.position.x, player.position.z, forwardDir, dt);
     survival?.update(dt, playerState, elapsedSec);
+    forestWorld.setSnowVisibility(survival ? (survival.currentBeamFactor ?? 1) : 1);
     footprints?.update(dt);
     collectibles?.update(
       player.position,
@@ -93,7 +94,7 @@ export function start3D(containerEl, { onUnexpectedUnlock } = {}) {
     internalHeight: 240,
     vertexJitterResolution: 165.0,
     affineStrength: 0.25,
-    fogColor: 0x050811,
+    fogColor: 0x000000,
     fogDensity: 0.072,
     colorDepth: 28.0,
     ditherStrength: 0.85,

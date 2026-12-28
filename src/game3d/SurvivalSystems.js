@@ -8,8 +8,8 @@ import { audioManager } from '../core/AudioManager.js';
  *  - Hidden Distance to Cabin: shrinks as Nico explores, driving Stalker stages (1..5).
  */
 
-const BASE_FLASHLIGHT_INTENSITY = 54.0;
-const BASE_SPILL_INTENSITY = 9.5;
+const BASE_FLASHLIGHT_INTENSITY = 58.0;
+const BASE_SPILL_INTENSITY = 10.0;
 
 export class SurvivalSystems {
   constructor(psxRenderer) {
@@ -19,6 +19,7 @@ export class SurvivalSystems {
     this.flashlightOn = true;
     this.flashlightForcedOff = false; // Used in Final Chase Beat 5
     this.battery = 1.0; // 0..1
+    this._darkAdaptation = 0.0; // 0 = bright-adapted (light ON), 1 = eye dark-adapted (light OFF)
 
     // Warmth state (1.0 = warm, 0.0 = freezing)
     this.warmth = 1.0;
@@ -131,18 +132,22 @@ export class SurvivalSystems {
       this.battery = Math.min(1.0, this.battery + dt * 0.022);
     }
 
-    // Apply flashlight intensity with realistic low-battery dimming & flicker
+    // Apply flashlight intensity with realistic low-battery dimming & flicker.
+    // Outside the flashlight beam (or when OFF), scene receives zero ambient illumination
+    // so unlit trees merge completely into blackness.
+    const lightIsActive = this.flashlightOn && !this.flashlightForcedOff && this.battery > 0.001;
+    let beamFactor = 0;
     if (this._psx?.flashlight) {
-      if (this.flashlightOn && !this.flashlightForcedOff && this.battery > 0.001) {
-        let factor = 1.0;
+      if (lightIsActive) {
+        beamFactor = 1.0;
         if (this.battery < 0.28) {
           const lowRatio = this.battery / 0.28;
           const flicker = Math.sin(elapsedSec * 37.0) * Math.sin(elapsedSec * 19.0) > 0.55 ? 0.35 : 1.0;
-          factor = (0.35 + 0.65 * lowRatio) * flicker;
+          beamFactor = (0.35 + 0.65 * lowRatio) * flicker;
         }
-        this._psx.flashlight.intensity = BASE_FLASHLIGHT_INTENSITY * factor;
+        this._psx.flashlight.intensity = BASE_FLASHLIGHT_INTENSITY * beamFactor;
         if (this._psx.flashlightSpill) {
-          this._psx.flashlightSpill.intensity = BASE_SPILL_INTENSITY * factor;
+          this._psx.flashlightSpill.intensity = BASE_SPILL_INTENSITY * beamFactor;
         }
       } else {
         this._psx.flashlight.intensity = 0;
@@ -151,6 +156,7 @@ export class SurvivalSystems {
         }
       }
     }
+    this.currentBeamFactor = beamFactor;
 
     // 3. Warmth drain (faster when standing still, slight warmth when moving/running)
     if (playerState.isRunning) {

@@ -69,20 +69,24 @@ const POST_FRAGMENT_SHADER = /* glsl */ `
 
     vec3 color = texture2D(tDiffuse, snappedUv).rgb;
 
-    // Encode linear WebGLRenderTarget output to sRGB so dark midtones stay readable
+    // Encode linear WebGLRenderTarget output to sRGB so lit midtones stay accurate
     color = pow(max(color, vec3(0.0)), vec3(1.0 / 2.2));
 
     // Subtle dark vignette framing the flashlight cone
     vec2 centered = vUv - 0.5;
     float vig = 1.0 - dot(centered, centered) * uVignetteStrength;
-    color *= clamp(vig, 0.3, 1.0);
+    color *= clamp(vig, 0.25, 1.0);
 
-    // Subtle animated film grain
-    float grain = (hash12(pixelCoord + floor(uTime * 18.0)) - 0.5) * uGrainStrength;
+    // Mask grain & dithering near pure black so unilluminated areas remain true black (never lifted)
+    float luma = dot(color, vec3(0.299, 0.587, 0.114));
+    float litMask = smoothstep(0.008, 0.055, luma);
+
+    // Subtle animated film grain (only on illuminated pixels)
+    float grain = (hash12(pixelCoord + floor(uTime * 18.0)) - 0.5) * uGrainStrength * litMask;
     color += grain;
 
-    // PS1 ordered dithering + color depth quantization
-    float dither = bayer4x4(pixelCoord) * (uDitherStrength / uColorDepth);
+    // PS1 ordered dithering + color depth quantization (only on illuminated pixels)
+    float dither = bayer4x4(pixelCoord) * (uDitherStrength / uColorDepth) * litMask;
     color = floor((clamp(color, 0.0, 1.0) + dither) * uColorDepth + 0.5) / uColorDepth;
 
     gl_FragColor = vec4(clamp(color, 0.0, 1.0), 1.0);
@@ -97,7 +101,7 @@ export class PsxRenderer {
       internalHeight: options.internalHeight ?? 240,
       vertexJitterResolution: options.vertexJitterResolution ?? 160.0,
       affineStrength: options.affineStrength ?? 0.28,
-      fogColor: options.fogColor ?? 0x050811,
+      fogColor: options.fogColor ?? 0x000000,
       fogDensity: options.fogDensity ?? 0.072,
       colorDepth: options.colorDepth ?? 28.0, // ~5-bit retro banding
       ditherStrength: options.ditherStrength ?? 0.85,
@@ -182,15 +186,12 @@ export class PsxRenderer {
   }
 
   _setupLighting() {
-    // Minimal cold night ambient so sides/behind stay dark outside the flashlight beam
-    const ambient = new THREE.AmbientLight(0x131d30, 0.34);
-    this.scene.add(ambient);
-
-    const hemi = new THREE.HemisphereLight(0x182540, 0x070b14, 0.24);
-    this.scene.add(hemi);
+    // True darkness: zero global ambient or hemisphere fill so unilluminated trees
+    // merge completely into blackness with zero visible silhouettes.
+    // Only intentional light sources (flashlight, cabin window, etc.) reveal geometry.
 
     // Real handheld flashlight: tight, focused circular inner beam aimed straight ahead
-    this.flashlight = new THREE.SpotLight(0xfff3df, 54.0, 38, Math.PI * 0.145, 0.30, 1.15);
+    this.flashlight = new THREE.SpotLight(0xfff3df, 58.0, 38, Math.PI * 0.145, 0.30, 1.15);
     this.flashlight.position.set(0.16, -0.14, -0.05);
 
     this.flashlightTarget = new THREE.Object3D();
@@ -199,16 +200,11 @@ export class PsxRenderer {
     this.camera.add(this.flashlightTarget);
     this.flashlight.target = this.flashlightTarget;
 
-    // Subtle soft outer optic spill ring (like a real flashlight lens) — NOT a 360° player halo
-    this.flashlightSpill = new THREE.SpotLight(0xd8e4f8, 9.5, 22, Math.PI * 0.25, 0.85, 1.35);
+    // Subtle soft outer optic spill ring (like a real flashlight lens)
+    this.flashlightSpill = new THREE.SpotLight(0xd8e4f8, 10.0, 22, Math.PI * 0.25, 0.85, 1.35);
     this.flashlightSpill.position.set(0.16, -0.14, -0.05);
     this.flashlightSpill.target = this.flashlightTarget;
     this.camera.add(this.flashlightSpill);
-
-    // Keep tiny nearFill reference for compatibility (effectively off so no 360° halo around player)
-    this.nearFill = new THREE.PointLight(0x8aa2c4, 0.0, 4.0, 2.0);
-    this.nearFill.position.set(0, -0.2, -0.5);
-    this.camera.add(this.nearFill);
 
     // Low-poly handheld flashlight viewmodel in lower-right corner
     this._createFlashlightViewmodel();

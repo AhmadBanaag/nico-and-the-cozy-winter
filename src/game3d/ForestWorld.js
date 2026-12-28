@@ -51,6 +51,8 @@ export class ForestWorld {
 
     this._initSharedAssets();
     this._initGroundSnow();
+    this._initSnowParticles();
+    this._initNightSky();
 
     // Replaceable tree builder (swap to .glb loader factory in future polish phase)
     this._treeFactory = (scaleY, scaleXZ, rotY) => this._buildPlaceholderPine(scaleY, scaleXZ, rotY);
@@ -150,10 +152,30 @@ export class ForestWorld {
       color: 0x20272a,
       flatShading: true,
     });
+    this._rockMat = this._psx.createPsxMaterial({
+      color: 0x4b5361,
+      flatShading: true,
+    });
+    this._snowCapMat = this._psx.createPsxMaterial({
+      color: 0xc2cde0,
+      flatShading: true,
+    });
+    this._cutWoodMat = this._psx.createPsxMaterial({
+      color: 0x8a7058,
+      flatShading: true,
+    });
 
-    this._sharedMaterials.push(this._snowMat, this._barkMat, this._foliageMat, this._tuftMat);
+    this._sharedMaterials.push(
+      this._snowMat,
+      this._barkMat,
+      this._foliageMat,
+      this._tuftMat,
+      this._rockMat,
+      this._snowCapMat,
+      this._cutWoodMat,
+    );
 
-    // Reusable low-poly geometries for placeholder pine trees & dead grass tufts
+    // Reusable low-poly geometries for placeholder pine trees & forest details
     this._trunkGeo = new THREE.CylinderGeometry(0.24, 0.42, 4.4, 6);
     this._trunkGeo.translate(0, 2.2, 0);
 
@@ -169,12 +191,31 @@ export class ForestWorld {
     this._tuftGeo = new THREE.ConeGeometry(0.18, 0.55, 4);
     this._tuftGeo.translate(0, 0.27, 0);
 
+    // Environmental detail props: boulders, chopped stumps, fallen logs, snow mounds & dead twigs
+    this._rockGeo = new THREE.DodecahedronGeometry(0.55, 0);
+    this._stumpGeo = new THREE.CylinderGeometry(0.28, 0.36, 0.52, 6);
+    this._stumpGeo.translate(0, 0.26, 0);
+    this._stumpTopGeo = new THREE.CylinderGeometry(0.26, 0.26, 0.04, 6);
+    this._stumpTopGeo.translate(0, 0.52, 0);
+    this._fallenLogGeo = new THREE.CylinderGeometry(0.17, 0.21, 2.2, 6);
+    this._fallenLogGeo.rotateZ(Math.PI * 0.5);
+    this._fallenLogGeo.translate(0, 0.16, 0);
+    this._snowMoundGeo = new THREE.ConeGeometry(1.1, 0.42, 6);
+    this._snowMoundGeo.translate(0, 0.18, 0);
+    this._scratchGeo = new THREE.BoxGeometry(0.06, 0.46, 0.04);
+
     this._sharedGeometries.push(
       this._trunkGeo,
       this._coneLowerGeo,
       this._coneMidGeo,
       this._coneTopGeo,
       this._tuftGeo,
+      this._rockGeo,
+      this._stumpGeo,
+      this._stumpTopGeo,
+      this._fallenLogGeo,
+      this._snowMoundGeo,
+      this._scratchGeo,
     );
   }
 
@@ -187,6 +228,151 @@ export class ForestWorld {
     this._groundMesh = new THREE.Mesh(geo, this._snowMat);
     this._groundMesh.position.y = 0;
     this._scene.add(this._groundMesh);
+  }
+
+  /**
+   * Local 3D falling snow particles drifting around the player in the darkness.
+   */
+  _initSnowParticles() {
+    const count = 260;
+    const positions = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      positions[i * 3] = (Math.random() - 0.5) * 28;
+      positions[i * 3 + 1] = Math.random() * 9.5;
+      positions[i * 3 + 2] = (Math.random() - 0.5) * 28;
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const mat = new THREE.PointsMaterial({
+      color: 0xd0dff2,
+      size: 0.08,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.7,
+    });
+    this._sharedGeometries.push(geo);
+    this._sharedMaterials.push(mat);
+
+    this._snowPoints = new THREE.Points(geo, mat);
+    this._scene.add(this._snowPoints);
+  }
+
+  /**
+   * Scales unlit snow particle visibility with active illumination so snow specks
+   * do not glow in pitch blackness when the flashlight is off.
+   */
+  setSnowVisibility(factor) {
+    if (!this._snowPoints) return;
+    const clamped = Math.max(0, Math.min(1, factor));
+    this._snowPoints.visible = clamped > 0.01;
+    this._snowPoints.material.opacity = 0.68 * clamped;
+  }
+
+  /**
+   * Distant cold PSX moon and sparse stars high overhead in the black sky.
+   * Uses fog: false so they remain faintly visible overhead without lighting
+   * up the unlit forest floor or trees.
+   */
+  _initNightSky() {
+    this._skyGroup = new THREE.Group();
+
+    // Pixelated low-res pale winter moon
+    const moonTex = this._psx.createPixelTexture(
+      (ctx, w, h) => {
+        ctx.clearRect(0, 0, w, h);
+        const cx = w * 0.5;
+        const cy = h * 0.5;
+        const r = w * 0.42;
+        ctx.fillStyle = '#d8e0ee';
+        ctx.beginPath();
+        ctx.arc(cx, cy, r, 0, Math.PI * 2);
+        ctx.fill();
+
+        // Subtle pixelated lunar craters
+        ctx.fillStyle = '#aeb9cc';
+        ctx.fillRect(cx - 5, cy - 4, 4, 4);
+        ctx.fillRect(cx + 3, cy + 2, 5, 4);
+        ctx.fillRect(cx - 2, cy + 5, 3, 3);
+        ctx.fillRect(cx + 2, cy - 6, 3, 2);
+      },
+      32,
+      32,
+    );
+    this._sharedTextures.push(moonTex);
+
+    const moonGeo = new THREE.PlaneGeometry(5.6, 5.6);
+    const moonMat = new THREE.MeshBasicMaterial({
+      map: moonTex,
+      transparent: true,
+      fog: false,
+      depthWrite: false,
+    });
+    const moonMesh = new THREE.Mesh(moonGeo, moonMat);
+    moonMesh.position.set(16, 29, -46);
+    moonMesh.lookAt(0, 1.6, 0);
+    moonMesh.renderOrder = -10;
+    this._skyGroup.add(moonMesh);
+
+    // Faint cold moon halo
+    const haloTex = this._psx.createPixelTexture(
+      (ctx, w, h) => {
+        const g = ctx.createRadialGradient(w / 2, h / 2, 2, w / 2, h / 2, w / 2);
+        g.addColorStop(0, 'rgba(180, 200, 235, 0.28)');
+        g.addColorStop(0.5, 'rgba(130, 155, 200, 0.08)');
+        g.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = g;
+        ctx.fillRect(0, 0, w, h);
+      },
+      32,
+      32,
+    );
+    this._sharedTextures.push(haloTex);
+
+    const haloGeo = new THREE.PlaneGeometry(14, 14);
+    const haloMat = new THREE.MeshBasicMaterial({
+      map: haloTex,
+      transparent: true,
+      fog: false,
+      depthWrite: false,
+    });
+    const haloMesh = new THREE.Mesh(haloGeo, haloMat);
+    haloMesh.position.set(16.2, 29.2, -46.5);
+    haloMesh.lookAt(0, 1.6, 0);
+    haloMesh.renderOrder = -11;
+    this._skyGroup.add(haloMesh);
+
+    // Sparse crisp stars across the upper night sky dome
+    const starCount = 150;
+    const starPositions = new Float32Array(starCount * 3);
+    const rand = mulberry32(771998);
+    for (let i = 0; i < starCount; i++) {
+      const theta = rand() * Math.PI * 2;
+      // Keep stars strictly above the tree-line horizon (elevation 18°..85°)
+      const elev = 0.32 + rand() * 1.15;
+      const dist = 52;
+      starPositions[i * 3] = Math.cos(theta) * Math.cos(elev) * dist;
+      starPositions[i * 3 + 1] = Math.sin(elev) * dist;
+      starPositions[i * 3 + 2] = Math.sin(theta) * Math.cos(elev) * dist;
+    }
+
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.BufferAttribute(starPositions, 3));
+    const starMat = new THREE.PointsMaterial({
+      color: 0xcbd8f0,
+      size: 0.42,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.65,
+      fog: false,
+      depthWrite: false,
+    });
+    const stars = new THREE.Points(starGeo, starMat);
+    stars.renderOrder = -12;
+    this._skyGroup.add(stars);
+
+    this._sharedGeometries.push(moonGeo, haloGeo, starGeo);
+    this._sharedMaterials.push(moonMat, haloMat, starMat);
+    this._scene.add(this._skyGroup);
   }
 
   /**
@@ -252,6 +438,15 @@ export class ForestWorld {
 
       const mesh = this._treeFactory(scaleY, scaleXZ, rotY);
       mesh.position.set(wx, 0, wz);
+
+      // GDD creepy detail: occasional pine trunk with the same pale scratch mark
+      if (trees.length === 2 && rand() < 0.45) {
+        const scratch = new THREE.Mesh(this._scratchGeo, this._cutWoodMat);
+        scratch.position.set(0.32, 1.45, 0.14);
+        scratch.rotation.z = 0.35;
+        mesh.add(scratch);
+      }
+
       group.add(mesh);
 
       trees.push({
@@ -264,8 +459,52 @@ export class ForestWorld {
       });
     }
 
-    // Add a few sparse dead winter grass tufts for ground texture contrast (no collision)
-    for (let i = 0; i < 6; i++) {
+    // Add environmental details: snow-dusted boulders, chopped stumps, fallen logs, snow drifts & dead tufts
+    for (let i = 0; i < 4; i++) {
+      const rx = baseWorldX + (rand() - 0.5) * (CHUNK_SIZE - 3);
+      const rz = baseWorldZ + (rand() - 0.5) * (CHUNK_SIZE - 3);
+      if (Math.hypot(rx, rz) < SPAWN_CLEAR_RADIUS) continue;
+      const rock = new THREE.Mesh(this._rockGeo, this._rockMat);
+      rock.position.set(rx, 0.16, rz);
+      rock.rotation.set(rand() * 2, rand() * 3, rand() * 2);
+      rock.scale.set(0.7 + rand() * 0.8, 0.45 + rand() * 0.45, 0.7 + rand() * 0.8);
+      group.add(rock);
+    }
+
+    for (let i = 0; i < 2; i++) {
+      const sx = baseWorldX + (rand() - 0.5) * (CHUNK_SIZE - 4);
+      const sz = baseWorldZ + (rand() - 0.5) * (CHUNK_SIZE - 4);
+      if (Math.hypot(sx, sz) < SPAWN_CLEAR_RADIUS) continue;
+      const stump = new THREE.Group();
+      stump.add(new THREE.Mesh(this._stumpGeo, this._barkMat));
+      stump.add(new THREE.Mesh(this._stumpTopGeo, this._cutWoodMat));
+      stump.position.set(sx, 0, sz);
+      stump.rotation.y = rand() * Math.PI * 2;
+      group.add(stump);
+    }
+
+    // Fallen snow-dusted log
+    const lx = baseWorldX + (rand() - 0.5) * (CHUNK_SIZE - 5);
+    const lz = baseWorldZ + (rand() - 0.5) * (CHUNK_SIZE - 5);
+    if (Math.hypot(lx, lz) >= SPAWN_CLEAR_RADIUS) {
+      const log = new THREE.Mesh(this._fallenLogGeo, this._barkMat);
+      log.position.set(lx, 0, lz);
+      log.rotation.y = rand() * Math.PI * 2;
+      group.add(log);
+    }
+
+    // Low snow drift mounds
+    for (let i = 0; i < 3; i++) {
+      const mx = baseWorldX + (rand() - 0.5) * (CHUNK_SIZE - 4);
+      const mz = baseWorldZ + (rand() - 0.5) * (CHUNK_SIZE - 4);
+      const mound = new THREE.Mesh(this._snowMoundGeo, this._snowCapMat);
+      mound.position.set(mx, 0, mz);
+      mound.scale.set(0.9 + rand() * 0.9, 0.7 + rand() * 0.7, 0.9 + rand() * 0.9);
+      group.add(mound);
+    }
+
+    // Sparse dead winter grass tufts
+    for (let i = 0; i < 7; i++) {
       const tx = baseWorldX + (rand() - 0.5) * (CHUNK_SIZE - 2);
       const tz = baseWorldZ + (rand() - 0.5) * (CHUNK_SIZE - 2);
       const tuft = new THREE.Mesh(this._tuftGeo, this._tuftMat);
@@ -295,6 +534,21 @@ export class ForestWorld {
     const snappedGroundX = Math.floor(playerX / SNOW_TILE_SIZE) * SNOW_TILE_SIZE;
     const snappedGroundZ = Math.floor(playerZ / SNOW_TILE_SIZE) * SNOW_TILE_SIZE;
     this._groundMesh.position.set(snappedGroundX, 0, snappedGroundZ);
+
+    // Update drifting 3D snow particles centered around the player
+    if (this._snowPoints && dt > 0) {
+      this._snowPoints.position.set(playerX, 0, playerZ);
+      const posAttr = this._snowPoints.geometry.getAttribute('position');
+      for (let i = 0; i < posAttr.count; i++) {
+        let y = posAttr.getY(i) - dt * (1.1 + (i % 5) * 0.16);
+        let x = posAttr.getX(i) + Math.sin(y * 1.3 + i) * dt * 0.25;
+        if (y < 0.05) y = 9.2;
+        if (x > 14) x = -14;
+        if (x < -14) x = 14;
+        posAttr.setXY(i, x, y);
+      }
+      posAttr.needsUpdate = true;
+    }
 
     const cx = Math.floor((playerX + CHUNK_SIZE * 0.5) / CHUNK_SIZE);
     const cz = Math.floor((playerZ + CHUNK_SIZE * 0.5) / CHUNK_SIZE);
@@ -413,6 +667,9 @@ export class ForestWorld {
     }
     if (this._groundMesh) {
       this._scene.remove(this._groundMesh);
+    }
+    if (this._snowPoints) {
+      this._scene.remove(this._snowPoints);
     }
     for (const geo of this._sharedGeometries) geo.dispose();
     for (const mat of this._sharedMaterials) mat.dispose();
