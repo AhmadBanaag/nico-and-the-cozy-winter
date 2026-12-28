@@ -104,20 +104,42 @@
     filter 0.2s var(--ease-cozy);
 }
 
-/* Snow resting along the top edge of each wooden button */
+/* Variant A (default / odd buttons): Sculpted multi-lobe storybook snowdrift cap */
 .wood-btn::before {
   content: '';
   position: absolute;
-  top: -7px;
-  left: 10px;
-  right: 10px;
-  height: 13px;
-  background: linear-gradient(180deg, #ffffff 0%, var(--snow-bright) 55%, var(--snow-mid) 100%);
-  border: 2.5px solid var(--wood-outline);
-  border-bottom-width: 2px;
-  border-radius: 14px 18px 10px 12px / 10px 11px 6px 7px;
-  box-shadow: inset 0 -2px 0 var(--snow-shadow);
+  top: -12px;
+  left: -6px;
+  right: -6px;
+  height: 24px;
+  background-repeat: no-repeat;
+  background-size: 100% 100%;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 28' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='58%25' stop-color='%23e5f0ff'/%3E%3Cstop offset='100%25' stop-color='%23b4cae8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M8,16 C8,6 28,2 56,5 C74,7 84,12 104,7 C126,1 152,3 172,8 C192,12 208,3 226,7 C234,9 236,15 232,19 C226,23 216,17 204,18 C186,20 176,14 156,16 C134,18 122,12 96,16 C72,19 54,13 32,18 C20,21 8,21 8,16 Z' fill='url(%23g)' stroke='%232a1810' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M18,9 C38,5 62,6 84,10 M122,6 C144,4 166,7 184,10' stroke='%23ffffff' stroke-width='2.4' stroke-linecap='round' fill='none' opacity='0.9'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 2px 2px rgba(15, 22, 42, 0.45));
   pointer-events: none;
+}
+
+/* Variant D (even buttons): Deep corner-draped storybook snowbanks */
+.wood-btn:nth-of-type(even)::before,
+.wood-btn--snow-d::before {
+  top: -14px;
+  left: -8px;
+  right: -8px;
+  height: 30px;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 240 34' preserveAspectRatio='none'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='0' y2='1'%3E%3Cstop offset='0%25' stop-color='%23ffffff'/%3E%3Cstop offset='55%25' stop-color='%23e3eeff'/%3E%3Cstop offset='100%25' stop-color='%23a5bfe2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpath d='M4,24 C2,10 14,2 40,4 C64,6 76,13 118,11 C156,9 174,2 204,4 C228,6 238,13 236,24 C232,29 224,25 220,18 C206,16 184,18 162,16 C128,14 96,17 62,16 C40,15 24,18 18,24 C12,28 6,28 4,24 Z' fill='url(%23g)' stroke='%232a1810' stroke-width='2.6' stroke-linejoin='round'/%3E%3Cpath d='M16,10 C30,6 46,7 58,11 M184,9 C198,6 214,7 224,12' stroke='%23ffffff' stroke-width='2.5' stroke-linecap='round' fill='none' opacity='0.9'/%3E%3C/svg%3E");
+  filter: drop-shadow(0 3px 3px rgba(12, 18, 36, 0.5));
+}
+
+/* Tactile click snow-shake micro-jiggle */
+.wood-btn.is-snow-shaking {
+  animation: woodSnowShake 0.19s ease-out;
+}
+
+@keyframes woodSnowShake {
+  0% { transform: translateY(1px) scale(0.985) rotate(0deg); }
+  30% { transform: translateY(0px) scale(1.01) rotate(-1.2deg); }
+  65% { transform: translateY(0px) scale(1.005) rotate(1.1deg); }
+  100% { transform: translateY(0px) scale(1) rotate(0deg); }
 }
 
 .wood-btn--primary {
