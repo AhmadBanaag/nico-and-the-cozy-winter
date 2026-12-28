@@ -20,6 +20,107 @@ import { audioManager } from '../../core/AudioManager.js';
 export class MonsterAudio {
   constructor() {
     this._paused = false;
+    this._jumpscareBuffer = null;
+    this._jumpscareOnsetSec = 0;
+    this._jumpscareRawBytes = null;
+    this._loadingJumpscare = false;
+    this._activeJumpscareSrc = null;
+
+    // Fetch raw MP3 bytes immediately so decode happens instantaneously on first AudioContext unlock
+    this.preloadJumpscare();
+  }
+
+  preloadJumpscare() {
+    if (this._jumpscareRawBytes || this._loadingJumpscare) return;
+    this._loadingJumpscare = true;
+    fetch('/assets/audio/jumpscare.mp3')
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => {
+        if (!buf) return;
+        this._jumpscareRawBytes = buf;
+        this._decodeJumpscareIfReady();
+      })
+      .catch((err) => {
+        console.warn('[MonsterAudio] Could not preload /assets/audio/jumpscare.mp3:', err);
+      })
+      .finally(() => {
+        this._loadingJumpscare = false;
+      });
+  }
+
+  _decodeJumpscareIfReady() {
+    if (this._jumpscareBuffer || !this._jumpscareRawBytes) return;
+    const ctx = audioManager.getContext();
+    if (!ctx) return;
+
+    // Slice a copy since decodeAudioData detaches the ArrayBuffer
+    const copy = this._jumpscareRawBytes.slice(0);
+    ctx.decodeAudioData(
+      copy,
+      (decoded) => {
+        this._jumpscareBuffer = decoded;
+        // Auto-detect exact loud onset so any leading silence is trimmed for ZERO delay!
+        const ch = decoded.getChannelData(0);
+        const sr = decoded.sampleRate;
+        let onsetSample = 0;
+        for (let i = 0; i < ch.length; i++) {
+          if (Math.abs(ch[i]) > 0.08) {
+            // Step back 12ms before peak threshold so the very start of the transient is preserved
+            onsetSample = Math.max(0, i - Math.floor(sr * 0.012));
+            break;
+          }
+        }
+        this._jumpscareOnsetSec = onsetSample / sr;
+      },
+      (err) => {
+        console.warn('[MonsterAudio] Failed to decode jumpscare.mp3:', err);
+      },
+    );
+  }
+
+  /**
+   * Plays the user-provided jumpscare audio INSTANTLY at its exact loud onset (0ms delay),
+   * cleanly ducking ambience and fading out smoothly at the blackout cut.
+   */
+  playJumpscareAudio(durationSec = 1.25) {
+    const ctx = audioManager.getContext();
+    const monBus = audioManager.getBus('monster');
+    if (!ctx || !monBus || ctx.state !== 'running') return;
+
+    this._decodeJumpscareIfReady();
+    audioManager.setAmbientMix(0.0, 0.03);
+
+    if (this._activeJumpscareSrc) {
+      try {
+        this._activeJumpscareSrc.stop();
+      } catch {
+        // Already stopped
+      }
+      this._activeJumpscareSrc = null;
+    }
+
+    const now = ctx.currentTime;
+
+    if (this._jumpscareBuffer) {
+      const src = ctx.createBufferSource();
+      src.buffer = this._jumpscareBuffer;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(1.15, now);
+      // Clean tight cut right as blackout hits
+      gain.gain.setValueAtTime(1.15, now + Math.max(0.1, durationSec - 0.06));
+      gain.gain.linearRampToValueAtTime(0.001, now + durationSec);
+
+      src.connect(gain);
+      gain.connect(monBus);
+      const maxPlay = Math.max(0.1, this._jumpscareBuffer.duration - this._jumpscareOnsetSec);
+      src.start(now, this._jumpscareOnsetSec, Math.min(durationSec + 0.02, maxPlay));
+      this._activeJumpscareSrc = src;
+    } else {
+      // Fallback if triggered before decode finished
+      this.playJumpscareGrab();
+      this.playJumpscareCloseup();
+    }
   }
 
   setPaused(paused) {
@@ -191,6 +292,122 @@ export class MonsterAudio {
     f2.connect(gain);
     gain.connect(input);
     src.start(now);
+  }
+
+  /**
+   * First-sighting dread cue: brief eerie tension riser followed by a deep
+   * chest-rattling sub-bass drop when the player's light catches the Stalker.
+   */
+  playSightingSubDrop() {
+    if (this._paused) return;
+    const ctx = audioManager.getContext();
+    const monBus = audioManager.getBus('monster');
+    if (!ctx || !monBus || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime;
+
+    // 1. Brief eerie tension riser swell (0.00..0.38s)
+    const riserDur = 0.42;
+    const riserLen = Math.floor(ctx.sampleRate * riserDur);
+    const riserBuf = ctx.createBuffer(1, riserLen, ctx.sampleRate);
+    const rData = riserBuf.getChannelData(0);
+    for (let i = 0; i < riserLen; i++) {
+      const u = i / riserLen;
+      const env = Math.pow(u, 1.8) * (1 - Math.max(0, (u - 0.82) / 0.18));
+      rData[i] = (Math.random() * 2 - 1) * env;
+    }
+    const riserSrc = ctx.createBufferSource();
+    riserSrc.buffer = riserBuf;
+
+    const riserBp = ctx.createBiquadFilter();
+    riserBp.type = 'bandpass';
+    riserBp.frequency.setValueAtTime(220, now);
+    riserBp.frequency.exponentialRampToValueAtTime(1150, now + riserDur);
+    riserBp.Q.value = 5.5;
+
+    const riserGain = ctx.createGain();
+    riserGain.gain.value = 0.34;
+
+    riserSrc.connect(riserBp);
+    riserBp.connect(riserGain);
+    riserGain.connect(monBus);
+    riserSrc.start(now);
+
+    // 2. Deep chest-rattling sub-drop (0.14..2.05s)
+    const tDrop = now + 0.14;
+    const subOsc = ctx.createOscillator();
+    const subHarm = ctx.createOscillator();
+    const subLp = ctx.createBiquadFilter();
+    const subGain = ctx.createGain();
+
+    subOsc.type = 'sine';
+    subOsc.frequency.setValueAtTime(92, tDrop);
+    subOsc.frequency.exponentialRampToValueAtTime(31, tDrop + 1.85);
+
+    subHarm.type = 'triangle';
+    subHarm.frequency.setValueAtTime(138, tDrop);
+    subHarm.frequency.exponentialRampToValueAtTime(46.5, tDrop + 1.65);
+
+    subLp.type = 'lowpass';
+    subLp.frequency.setValueAtTime(180, tDrop);
+    subLp.frequency.exponentialRampToValueAtTime(68, tDrop + 1.85);
+
+    subGain.gain.setValueAtTime(0.001, tDrop);
+    subGain.gain.linearRampToValueAtTime(0.82, tDrop + 0.055);
+    subGain.gain.exponentialRampToValueAtTime(0.001, tDrop + 1.92);
+
+    subOsc.connect(subLp);
+    subHarm.connect(subLp);
+    subLp.connect(subGain);
+    subGain.connect(monBus);
+
+    subOsc.start(tDrop);
+    subHarm.start(tDrop);
+    subOsc.stop(tDrop + 1.98);
+    subHarm.stop(tDrop + 1.98);
+  }
+
+  /**
+   * Organic close-proximity heartbeat (warm muffled lub-dub inside the chest).
+   * @param {number} intensity01 - 0 (distant/subtle) to 1 (frantic/very close)
+   */
+  playHeartbeat(intensity01 = 0.5) {
+    if (this._paused) return;
+    const ctx = audioManager.getContext();
+    const monBus = audioManager.getBus('monster');
+    if (!ctx || !monBus || ctx.state !== 'running') return;
+
+    const clamped = Math.max(0.05, Math.min(1.0, intensity01));
+    const now = ctx.currentTime;
+    const secondDelay = 0.20 - clamped * 0.05; // Tighter lub-dub gap when heart races
+
+    // Two-beat lub-dub: S1 (deeper) + S2 (slightly tighter)
+    [
+      { offset: 0.0, fStart: 60, fEnd: 33, vol: 0.62 },
+      { offset: secondDelay, fStart: 70, fEnd: 40, vol: 0.44 },
+    ].forEach(({ offset, fStart, fEnd, vol }) => {
+      const t0 = now + offset;
+      const osc = ctx.createOscillator();
+      const lp = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(fStart, t0);
+      osc.frequency.exponentialRampToValueAtTime(fEnd, t0 + 0.13);
+
+      lp.type = 'lowpass';
+      lp.frequency.value = 115 + clamped * 45;
+
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(vol * (0.25 + clamped * 0.75), t0 + 0.018);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.17);
+
+      osc.connect(lp);
+      lp.connect(gain);
+      gain.connect(monBus);
+      osc.start(t0);
+      osc.stop(t0 + 0.19);
+    });
   }
 
   // =========================================================================
@@ -383,6 +600,7 @@ export class MonsterAudio {
   /**
    * Realistic hollow wooden door knocks in the dark (Bad Ending blackout):
    * Layered knuckle transient + resonant pine door-panel body thud.
+   * Slow, deliberate 0.78s spacing matching the blackout text cadence.
    */
   playUnansweredDoorKnocks() {
     const ctx = audioManager.getContext();
@@ -390,7 +608,7 @@ export class MonsterAudio {
     if (!ctx || !monBus || ctx.state !== 'running') return;
 
     const now = ctx.currentTime;
-    [0.0, 0.62, 1.26].forEach((offset, idx) => {
+    [0.0, 0.78, 1.56].forEach((offset, idx) => {
       const t0 = now + offset;
       const strength = 1.0 - idx * 0.08;
 

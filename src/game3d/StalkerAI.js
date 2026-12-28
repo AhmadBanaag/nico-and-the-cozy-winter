@@ -25,7 +25,13 @@ const STAGE_HINTS = {
   4: "That isn't her voice. Don't answer. Walk away.",
 };
 
-const ENCOUNTER_DURATION = 60.0;
+// Distance-based encounter windows along normalized cabinDistance (1.0 = start -> 0.0 = cabin)
+const STAGE_WINDOWS = {
+  1: { triggerAt: 0.94, clearProgress: 0.13 },
+  2: { triggerAt: 0.74, clearProgress: 0.14 },
+  3: { triggerAt: 0.49, clearProgress: 0.14 },
+  4: { triggerAt: 0.24, clearProgress: 0.13 },
+};
 const CAPTURE_DISTANCE = 2.15;
 
 export class StalkerAI {
@@ -48,12 +54,15 @@ export class StalkerAI {
     this._loaded = false;
     this._enabled = true;
 
-    // Encounter state machine: 'COOLDOWN' | 'PRELUDE' | 'ACTIVE' | 'RETREATING' | 'FINAL_CHASE' | 'CAPTURED'
-    this.mode = 'COOLDOWN';
+    // Distance-driven encounter state machine: 'WAITING' | 'PRELUDE' | 'ACTIVE' | 'RETREATING' | 'FINAL_CHASE' | 'CAPTURED'
+    this.mode = 'WAITING';
     this.stage = 1;
-    this._timer = 20.0;
+    this._timer = 0;
     this._cueTimer = 2.0;
     this._shownHints = new Set();
+    this._completedStages = new Set();
+    this._pendingStage = 1;
+    this._encounterStartCabinDist = 1.0;
 
     // Tree-Peek Lean pose state (0 = standing/stalking, 1 = full tree-peek holding trunk)
     this._peekBlend = 0;
@@ -61,9 +70,12 @@ export class StalkerAI {
     this._hunchAngle = 0;
     this._peekSide = 1;
 
-    // Animation-synced monster footstep & proximity breathing timers
+    // Animation-synced monster footstep, proximity breathing, sighting sub-drop & heartbeat timers
     this._stepTimer = 0.4;
     this._breathTimer = 2.0;
+    this._heartbeatTimer = 0.5;
+    this._sightingTriggered = false;
+    this._sightingCooldown = 0;
 
     // Mimic Stage 4 lure position
     this._mimicLurePos = new THREE.Vector3();
@@ -127,11 +139,19 @@ export class StalkerAI {
   }
 
   /** Force-reset after capture or restart */
-  reset(graceSeconds = 22.0) {
-    this.mode = 'COOLDOWN';
-    this._timer = graceSeconds;
+  reset() {
+    this.mode = 'WAITING';
+    this.stage = 1;
+    this._timer = 0;
+    this._completedStages.clear();
+    this._pendingStage = 1;
+    this._encounterStartCabinDist = 1.0;
     this._peekBlend = 0;
+    this._wasPeeking = false;
     this._hunchAngle = 0;
+    this._sightingTriggered = false;
+    this._sightingCooldown = 0;
+    this._heartbeatTimer = 0.5;
     if (this._model) {
       this._model.scale.setScalar(0.86);
       this._model.rotation.set(0, 0, 0);
@@ -153,6 +173,7 @@ export class StalkerAI {
       playerPos.z - forwardDir.z * 16.0,
     );
     this.root.visible = true;
+    this._sightingTriggered = false;
     this._cueTimer = 2.5;
   }
 
@@ -160,6 +181,7 @@ export class StalkerAI {
   setTrueEndingShrink(playerPos, forwardDir, progress01) {
     this.mode = 'ENDING';
     this.root.visible = true;
+    this._sightingTriggered = false;
     this.root.position.set(
       playerPos.x + forwardDir.x * 7.5,
       0,
@@ -197,6 +219,7 @@ export class StalkerAI {
       playerPos.z + Math.cos(angle) * dist,
     );
     this.root.visible = true;
+    this._sightingTriggered = false;
 
     // Mimic voice origin slightly offset in the fog
     this._mimicLurePos.copy(this.root.position);
@@ -222,16 +245,20 @@ export class StalkerAI {
     if (!this._enabled || !this._loaded || !playerState || !survivalState) return;
 
     const playerPos = playerState.position;
+    if (this._sightingCooldown > 0) this._sightingCooldown -= dt;
 
-    // Reserve Stage 5 for Phase 6 Final Chase
-    const targetStage = Math.min(4, survivalState.stage || 1);
+    const cabinDist = survivalState.cabinDistance ?? 1.0;
 
-    if (this.mode === 'COOLDOWN') {
-      this._timer -= dt;
-      if (this._timer <= 0) {
-        this.mode = 'PRELUDE';
-        this._timer = 3.2; // Sudden total silence right before arrival
-        this._audio?.triggerTotalSilence(3.4);
+    // Distance-driven encounter trigger: spawn each stage as Nico gets closer to the cabin
+    if (this.mode === 'WAITING') {
+      for (let s = 1; s <= 4; s++) {
+        if (!this._completedStages.has(s) && cabinDist <= STAGE_WINDOWS[s].triggerAt) {
+          this._pendingStage = s;
+          this.mode = 'PRELUDE';
+          this._timer = 3.2; // Sudden total silence right before arrival
+          this._audio?.triggerTotalSilence(3.4);
+          break;
+        }
       }
       return;
     }
@@ -240,8 +267,8 @@ export class StalkerAI {
       this._timer -= dt;
       if (this._timer <= 0) {
         this.mode = 'ACTIVE';
-        this._timer = ENCOUNTER_DURATION;
-        this._spawnForEncounter(playerPos, forwardDir, targetStage);
+        this._encounterStartCabinDist = cabinDist;
+        this._spawnForEncounter(playerPos, forwardDir, this._pendingStage);
       }
       return;
     }
@@ -271,10 +298,8 @@ export class StalkerAI {
       this._timer -= dt;
       if (this._timer <= 0 || dist > 30) {
         this.root.visible = false;
-        this.mode = 'COOLDOWN';
-        // GDD: 1 to 3 minutes gap, shorter in later stages (tuned tightly for engaging pacing)
-        const baseGap = Math.max(38, 82 - this.stage * 12);
-        this._timer = baseGap + Math.random() * 35;
+        this.mode = 'WAITING';
+        this._audio?.setChaseIntensity(0);
       }
       return;
     }
@@ -308,6 +333,15 @@ export class StalkerAI {
         this._audio?.playProximityBreath(this.root.position, playerPos, 0.5 + closeness * 0.5);
       }
 
+      // Pounding proximity heartbeat during Stage 5 chase
+      if (dist < 18) {
+        this._heartbeatTimer -= dt;
+        if (this._heartbeatTimer <= 0) {
+          this._heartbeatTimer = Math.max(0.38, 0.78 - closeness * 0.38);
+          this._audio?.playHeartbeat(0.45 + closeness * 0.55);
+        }
+      }
+
       // Pose 2: Hunched predatory chase lean + uneven stride
       if (this._model) {
         this._hunchAngle += (0.26 - this._hunchAngle) * Math.min(1, dt * 6);
@@ -330,9 +364,12 @@ export class StalkerAI {
 
     if (this.mode !== 'ACTIVE') return;
 
-    // --- ACTIVE 60-SECOND ENCOUNTER ---
-    this._timer -= dt;
-    if (this._timer <= 0) {
+    // --- ACTIVE DISTANCE-DRIVEN ENCOUNTER ---
+    // The Stalker retreats once Nico pushes closer to the cabin by the stage's required distance!
+    const win = STAGE_WINDOWS[this.stage] || STAGE_WINDOWS[4];
+    const progressMade = this._encounterStartCabinDist - cabinDist;
+    if (progressMade >= win.clearProgress) {
+      this._completedStages.add(this.stage);
       this.mode = 'RETREATING';
       this._timer = 4.0;
       eventBus.emit('stalker:retreated', { stage: this.stage });
@@ -354,6 +391,14 @@ export class StalkerAI {
     const dirToStalkerZ = -dirToPlayerZ;
     const viewDot = forwardDir.x * dirToStalkerX + forwardDir.z * dirToStalkerZ;
     const isInPlayerView = viewDot > 0.56 && dist < 27.0;
+
+    // First-sighting thrill: fire eerie riser + deep sub-drop the moment player spots the Stalker!
+    const visiblyLit = survivalState.flashlightOn || dist < 9.0;
+    if (isInPlayerView && visiblyLit && !this._sightingTriggered && this._sightingCooldown <= 0) {
+      this._sightingTriggered = true;
+      this._sightingCooldown = 25.0;
+      this._audio?.playSightingSubDrop();
+    }
 
     // Compute movement speed based on current GDD Stage + mixed rules
     let moveSpeed = 0;
@@ -467,14 +512,24 @@ export class StalkerAI {
         }
       }
 
-      // Proximity-scaled breathing & subtle chase ducking when creature gets close
-      if (dist < 14) {
-        const prox = Math.max(0, Math.min(1, 1 - (dist - 2.5) / 11.5));
+      // Proximity-scaled breathing, pounding heartbeat & subtle chase ducking when creature gets close
+      if (dist < 16) {
+        const prox = Math.max(0, Math.min(1, 1 - (dist - 2.5) / 13.5));
         this._audio?.setChaseIntensity(prox * 0.65);
-        this._breathTimer -= dt;
-        if (this._breathTimer <= 0) {
-          this._breathTimer = Math.max(1.5, 3.4 - prox * 1.6);
-          this._audio?.playProximityBreath(this.root.position, playerPos, 0.35 + prox * 0.65);
+
+        this._heartbeatTimer -= dt;
+        if (this._heartbeatTimer <= 0) {
+          // Heartbeat accelerates from ~68 BPM (0.88s) to ~145 BPM (0.41s) as monster closes in
+          this._heartbeatTimer = Math.max(0.41, 0.88 - prox * 0.47);
+          this._audio?.playHeartbeat(0.22 + prox * 0.78);
+        }
+
+        if (dist < 14) {
+          this._breathTimer -= dt;
+          if (this._breathTimer <= 0) {
+            this._breathTimer = Math.max(1.5, 3.4 - prox * 1.6);
+            this._audio?.playProximityBreath(this.root.position, playerPos, 0.35 + prox * 0.65);
+          }
         }
       } else {
         this._audio?.setChaseIntensity(0);

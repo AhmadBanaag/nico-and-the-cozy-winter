@@ -172,7 +172,7 @@ class UIStateManager {
 
   pauseGame() {
     if (this._state !== UIState.PLAYING) return;
-    audioManager.playClick();
+    audioManager.playMenuOpen();
     this._state = UIState.PAUSED;
     this._gameplayHooks.pause?.();
     this._syncVisibility();
@@ -190,6 +190,7 @@ class UIStateManager {
 
   openSettings() {
     if (this._state === UIState.LOADING_GAME) return;
+    audioManager.playMenuOpen();
     this._settingsReturnState = this._state === UIState.PAUSED ? UIState.PAUSED : UIState.MAIN_MENU;
     this._state = UIState.SETTINGS;
     this._screens.settingsMenu?.refresh();

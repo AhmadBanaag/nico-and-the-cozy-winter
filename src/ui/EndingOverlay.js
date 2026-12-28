@@ -53,8 +53,9 @@ export class EndingOverlay {
   }
 
   /**
-   * Bad Ending Blackout (follows the 3D JumpscareSequence):
-   * Pure black screen -> 3 slow unanswered wooden door knocks -> Forest Reset.
+   * Bad Ending Blackout (follows the sudden 3D JumpscareSequence):
+   * Pure black silence -> 3 slow unanswered wooden door knocks synchronized
+   * with progressive text -> 3 full seconds of lingering dread before returning to forest.
    */
   playBadEndingBlackout({ onKnocks, onComplete }) {
     this.clear();
@@ -62,12 +63,22 @@ export class EndingOverlay {
     this._blackoutEl.classList.add('is-active');
     this._blackoutTextEl.textContent = '';
 
-    this._delay(550, () => {
+    // 3 knocks spaced at 0.00s, 0.78s, 1.56s starting at 850ms
+    this._delay(850, () => {
       onKnocks?.();
+      this._blackoutTextEl.textContent = 'Knock...';
+    });
+
+    this._delay(850 + 780, () => {
+      this._blackoutTextEl.textContent = 'Knock...  knock...';
+    });
+
+    this._delay(850 + 1560, () => {
       this._blackoutTextEl.textContent = 'Knock...  knock...  knock...';
     });
 
-    this._delay(2700, () => {
+    // Hold for 3 full seconds after the final knock before returning to the forest
+    this._delay(850 + 1560 + 3000, () => {
       this.clear();
       onComplete?.();
     });

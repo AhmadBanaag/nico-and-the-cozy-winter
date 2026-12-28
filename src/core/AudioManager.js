@@ -30,6 +30,11 @@ class AudioManager {
     this._musicPlaying = false;
     this._noteIndex = 0;
 
+    // Preloaded decoded UI SFX buffers (0ms latency)
+    this._menuOpenRaw = null;
+    this._menuOpenBuffer = null;
+    this._preloadUiSamples();
+
     // Gentle cozy winter music-box melody in C major / A minor pentatonic
     this._melody = [
       523.25, 659.25, 783.99, 659.25,
@@ -65,11 +70,11 @@ class AudioManager {
       this._monsterGain = this._ctx.createGain();
       this._uiGain = this._ctx.createGain();
 
-      // Default sub-bus balance (priority: Monster > Player > Ambient)
+      // Default sub-bus balance (priority: Monster > Player > Ambient; restrained UI)
       this._ambientGain.gain.value = 0.82;
       this._playerGain.gain.value = 0.95;
       this._monsterGain.gain.value = 1.05;
-      this._uiGain.gain.value = 0.85;
+      this._uiGain.gain.value = 0.45;
 
       this._ambientGain.connect(this._sfxGain);
       this._playerGain.connect(this._sfxGain);
@@ -82,11 +87,36 @@ class AudioManager {
       this._masterGain.connect(this._ctx.destination);
 
       this._applyVolumes(settings.getAll());
+      this._decodeUiSamples();
     }
 
     if (this._ctx.state === 'suspended') {
       this._ctx.resume().catch(() => {});
     }
+    this._decodeUiSamples();
+  }
+
+  _preloadUiSamples() {
+    fetch('/assets/audio/ui/sfx_1_menu_open.mp3')
+      .then((res) => (res.ok ? res.arrayBuffer() : null))
+      .then((buf) => {
+        if (!buf) return;
+        this._menuOpenRaw = buf;
+        this._decodeUiSamples();
+      })
+      .catch(() => {});
+  }
+
+  _decodeUiSamples() {
+    if (this._menuOpenBuffer || !this._menuOpenRaw || !this._ctx) return;
+    const copy = this._menuOpenRaw.slice(0);
+    this._ctx.decodeAudioData(
+      copy,
+      (decoded) => {
+        this._menuOpenBuffer = decoded;
+      },
+      () => {},
+    );
   }
 
   getContext() {
@@ -139,31 +169,33 @@ class AudioManager {
   }
 
   // ------------------------------------------------------------------
-  // Cozy Wooden UI Sounds (Main Menu, Settings, Pause)
+  // Cozy Wooden & Retro PSX UI Sounds (Main Menu, Settings, Pause)
   // ------------------------------------------------------------------
 
-  /** Soft wooden knock for button hover */
-  playHover() {
+  /** Trimmed Sound #1: Soft retro chime for opening menus or pausing */
+  playMenuOpen() {
     this.unlock();
     if (!this._ctx || this._ctx.state !== 'running') return;
-    const now = this._ctx.currentTime;
 
-    const osc = this._ctx.createOscillator();
-    const gain = this._ctx.createGain();
-    osc.type = 'triangle';
-    osc.frequency.setValueAtTime(340, now);
-    osc.frequency.exponentialRampToValueAtTime(220, now + 0.045);
-
-    gain.gain.setValueAtTime(0.16, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.055);
-
-    osc.connect(gain);
-    gain.connect(this._uiGain);
-    osc.start(now);
-    osc.stop(now + 0.06);
+    if (this._menuOpenBuffer) {
+      const src = this._ctx.createBufferSource();
+      src.buffer = this._menuOpenBuffer;
+      const gain = this._ctx.createGain();
+      gain.gain.value = 0.62;
+      src.connect(gain);
+      gain.connect(this._uiGain);
+      src.start(this._ctx.currentTime);
+    } else {
+      this.playClick();
+    }
   }
 
-  /** Warm wooden plank tap for button click */
+  /** Hover sound intentionally muted — buttons only sound when clicked */
+  playHover() {
+    // No-op per user request
+  }
+
+  /** Restrained wooden plank tap for button click */
   playClick() {
     this.unlock();
     if (!this._ctx || this._ctx.state !== 'running') return;
@@ -181,7 +213,7 @@ class AudioManager {
     overtone.frequency.setValueAtTime(510, now);
     overtone.frequency.exponentialRampToValueAtTime(300, now + 0.06);
 
-    gain.gain.setValueAtTime(0.36, now);
+    gain.gain.setValueAtTime(0.24, now);
     gain.gain.exponentialRampToValueAtTime(0.001, now + 0.1);
 
     osc.connect(gain);

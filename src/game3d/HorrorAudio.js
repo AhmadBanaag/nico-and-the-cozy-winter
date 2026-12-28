@@ -33,6 +33,7 @@ export class HorrorAudio {
 
   startAmbience() {
     this.ambient.start();
+    this.monster._decodeJumpscareIfReady();
   }
 
   setAmbientMuted(muted) {
@@ -149,6 +150,18 @@ export class HorrorAudio {
 
   playProximityBreath(worldPos, playerPos, intensity = 0.5) {
     this.monster.playProximityBreath(worldPos, playerPos, intensity);
+  }
+
+  playSightingSubDrop() {
+    this.monster.playSightingSubDrop();
+  }
+
+  playHeartbeat(intensity01 = 0.5) {
+    this.monster.playHeartbeat(intensity01);
+  }
+
+  playJumpscareAudio(durationSec = 1.25) {
+    this.monster.playJumpscareAudio(durationSec);
   }
 
   playJumpscareLunge() {
