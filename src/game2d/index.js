@@ -16,16 +16,23 @@ import { settings } from '../core/Settings.js';
  * folds the cozy clearing directly into Day 5's 3D PSX horror forest.
  */
 
-const WORLD_W = 1800;
-const WORLD_H = 960;
-const SPEED = 220;
+const WORLD_W = 2880;
+const WORLD_H = 1620;
+const SPEED = 250;
 const FIRE_TIME = 19 * 60 + 35;
 const FIRST_CHORE_TIME = 19 * 60 + 20;
 const CHORE_STEP = 5;
 const WOOD_NEED = 5;
-const INTERACT_DISTANCE = 74;
-const FISH_SPOT = { x: 410, y: 560 };
-const FISH_TARGET = { x: 35, y: 610 };
+const INTERACT_DISTANCE = 90;
+const FISH_SPOT = { x: 785, y: 965 };
+const FISH_TARGET = { x: 610, y: 980 };
+const CABIN_POS = { x: 1440, y: 444, baseY: 576 };
+const FIRE_POS = { x: 1245, y: 675 };
+const SOUP_POS = { x: 1615, y: 650 };
+const TABLE_POS = { x: 1725, y: 655 };
+const RABBIT_POS = { x: 1075, y: 645 };
+const SNOWMAN_POS = { x: 1815, y: 765 };
+const LOST_FOUND_POS = { x: 1015, y: 715 };
 const CHORES_BY_DAY = [
   ['rabbit', 'soup'],
   ['snowman', 'mitten'],
@@ -34,7 +41,30 @@ const CHORES_BY_DAY = [
 ];
 const ASSETS = '/assets/2d/sprites/';
 const ENV = '/assets/2d/environments/';
-const PIXEL_SCALE = 0.5;
+const PIXEL_SCALE = 1.0;
+
+// Deterministic modular pine tree layout across the 2880x1620 winter forest
+// (each tree is an individual transparent Y-sorted sprite with clean trunk collision!)
+const PINE_LAYOUT = [
+  // Dense northern treeline behind cabin
+  [180, 260, 1.15], [340, 240, 1.10], [510, 265, 1.15], [680, 235, 1.12],
+  [850, 260, 1.10], [1020, 245, 1.08], [1180, 270, 1.05], [1700, 265, 1.08],
+  [1880, 245, 1.12], [2060, 265, 1.15], [2240, 240, 1.10], [2420, 265, 1.15],
+  [2600, 245, 1.12], [2740, 270, 1.10],
+  [260, 420, 1.05], [460, 430, 1.08], [670, 415, 1.02], [890, 435, 1.04],
+  [1960, 425, 1.05], [2180, 410, 1.08], [2400, 430, 1.05], [2640, 425, 1.10],
+  // West pine grove (across the bridge)
+  [160, 620, 1.10], [340, 590, 1.00], [540, 610, 1.02], [170, 1080, 1.08],
+  [310, 1180, 1.04], [190, 1360, 1.12], [350, 1460, 1.06], [155, 840, 1.05],
+  // East pine woods (spacious clearing for logs, mitten, garland)
+  [2080, 640, 1.05], [2340, 615, 1.02], [2620, 645, 1.10], [2730, 840, 1.12],
+  [2140, 940, 1.04], [2460, 965, 1.08], [2710, 1060, 1.10], [2240, 1180, 1.06],
+  [2540, 1240, 1.08], [2720, 1340, 1.12], [2060, 1380, 1.04], [2380, 1450, 1.08],
+  // South forest trail framing (foreshadowing Day 5)
+  [1090, 1020, 1.04], [1820, 1040, 1.06], [1160, 1260, 1.08], [1760, 1280, 1.05],
+  [980, 1420, 1.10], [1280, 1480, 1.06], [1640, 1490, 1.08], [1920, 1460, 1.10],
+  [2640, 1520, 1.12], [680, 1510, 1.10],
+];
 
 const FOOTSTEP_FILES = Array.from({ length: 9 }, (_, i) =>
   `/assets/audio/sfx/snow_step_wet-${String(i + 1).padStart(2, '0')}.ogg`,
@@ -52,19 +82,37 @@ function create2DSession(containerEl) {
     <div id="cabin-glow" class="scene-glow" aria-hidden="true"></div>
     <div id="fire-glow" class="scene-glow" aria-hidden="true"></div>
     <section class="hud-panel day-panel">
-      <div id="day-time" class="day-time">DAY 1 · 7:15 PM</div>
-      <div id="cold-label" class="cold-label">CHILLY 20%</div>
+      <div class="day-panel__row">
+        <svg class="day-panel__flake" viewBox="0 0 16 16" aria-hidden="true">
+          <path d="M7.5 1h1v14h-1zM1 7.5h14v1H1zM3 3l10 10-.7.7L2.3 3.7zM13 3L3 13l-.7-.7 10-10z" fill="#b8c9e8"/>
+        </svg>
+        <div>
+          <div id="day-num" class="day-num">Day 1</div>
+          <div id="day-time" class="day-time">7:15 PM</div>
+        </div>
+      </div>
+      <div class="cold-row">
+        <span id="cold-label" class="cold-label">Chilly 20%</span>
+      </div>
       <div class="cold-track"><div id="cold-fill"></div></div>
     </section>
     <section class="hud-panel chores-panel">
-      <div class="panel-title">TODAY'S COZY CHORES</div>
-      <div id="current-goal" class="current-goal"></div>
+      <div class="panel-title">Current Goal:</div>
+      <div id="current-goal" class="current-goal">◆ Gather firewood (0 / 5)</div>
       <div id="wood-goal" class="wood-goal"></div>
       <div id="task-list" class="task-list"></div>
     </section>
-    <section class="hud-panel inventory-panel">
-      <img src="/assets/2d/sprites/firewood.svg" alt="" />
-      <span id="inventory">WOOD 0/5 · FISH 0</span>
+    <section class="hud-panel inventory-panel" aria-label="Inventory">
+      <div class="inv-slot inv-slot--active">
+        <img src="/assets/2d/sprites/firewood.png" alt="Firewood" />
+        <span id="inventory" class="inv-count">0</span>
+      </div>
+      <div class="inv-slot">
+        <span id="fish-count" class="inv-fish"></span>
+      </div>
+      <div class="inv-slot"></div>
+      <div class="inv-slot"></div>
+      <div class="inv-slot"></div>
     </section>
     <div id="prompt" class="prompt"></div>
     <div id="day-fade" class="day-fade" aria-hidden="true"></div>
@@ -76,6 +124,7 @@ function create2DSession(containerEl) {
   const el = {
     root: rootEl,
     canvas: rootEl.querySelector('#world'),
+    dayNum: rootEl.querySelector('#day-num'),
     dayTime: rootEl.querySelector('#day-time'),
     coldLabel: rootEl.querySelector('#cold-label'),
     coldFill: rootEl.querySelector('#cold-fill'),
@@ -83,6 +132,7 @@ function create2DSession(containerEl) {
     woodGoal: rootEl.querySelector('#wood-goal'),
     tasks: rootEl.querySelector('#task-list'),
     inventory: rootEl.querySelector('#inventory'),
+    fishCount: rootEl.querySelector('#fish-count'),
     prompt: rootEl.querySelector('#prompt'),
     result: rootEl.querySelector('#result'),
     dayFade: rootEl.querySelector('#day-fade'),
@@ -227,13 +277,15 @@ function create2DSession(containerEl) {
     ambient: 0,
     elapsed: 0,
     footstepTimer: 0,
-    player: { x: 512, y: 450, facing: 1, animation: 'idle', frame: 0, animTime: 0 },
+    player: { x: 1440, y: 690, facing: 1, animation: 'idle', frame: 0, animTime: 0 },
     keys: new Set(),
     objects: {},
     logs: [],
     treeCanopies: [],
     waves: [],
     snow: [],
+    footprints: [],
+    footstepSide: 1,
   };
   const objects = state.objects;
 
@@ -302,12 +354,14 @@ function create2DSession(containerEl) {
   }
 
   function updateHud() {
-    el.dayTime.textContent = `DAY ${state.finished ? 5 : state.day} · ${clockText(state.minute)}`;
-    el.coldLabel.textContent = state.finished ? 'THE COZY DAYS ARE COMPLETE' : `CHILLY ${Math.round(state.cold)}%`;
+    el.dayNum.textContent = `Day ${state.finished ? 5 : state.day}`;
+    el.dayTime.textContent = clockText(state.minute);
+    el.coldLabel.textContent = state.finished ? 'Cozy days complete' : `Chilly ${Math.round(state.cold)}%`;
     el.coldFill.style.width = `${state.cold}%`;
-    el.goal.textContent = state.finished ? 'Day 5 begins in the forest.' : currentGoal();
-    el.woodGoal.textContent = state.finished ? '' : `${woodName()}: ${state.wood} / ${woodNeed()}`;
-    el.inventory.textContent = `WOOD ${state.wood}/${woodNeed()} · FISH ${state.fishCaught}`;
+    el.goal.textContent = state.finished ? '◆ Day 5 begins in the forest.' : `◆ ${currentGoal()}`;
+    el.woodGoal.textContent = state.finished ? '' : `${woodName()} (${state.wood} / ${woodNeed()})`;
+    el.inventory.textContent = `${state.wood}`;
+    el.fishCount.textContent = state.fishCaught > 0 ? `🐟${state.fishCaught}` : '';
 
     const taskRows = [];
     if (!state.finished) {
@@ -321,12 +375,14 @@ function create2DSession(containerEl) {
     el.tasks.innerHTML = taskRows.join('');
 
     const interaction = closestInteraction();
-    if (state.fishing && state.fishWindow > 0) el.prompt.textContent = 'BITE! Press E to reel in!';
-    else if (state.messageTime > 0) el.prompt.textContent = state.message;
-    else if (state.fishing) el.prompt.textContent = 'Line in the water... wait for a bite.';
-    else if (interaction && !state.complete && !state.tooCold) el.prompt.textContent = `E · ${interaction.label}`;
-    else if (state.complete || state.tooCold || state.finished) el.prompt.textContent = '';
-    else el.prompt.textContent = 'WASD Move · E Interact · Warm up by soup or fire · Esc Pause';
+    let promptText = '';
+    if (state.fishing && state.fishWindow > 0) promptText = '[E] Reel in!';
+    else if (state.messageTime > 0) promptText = state.message;
+    else if (state.fishing) promptText = 'Line in the water... wait for a bite.';
+    else if (interaction && !state.complete && !state.tooCold) promptText = `[E] ${interaction.label}`;
+
+    el.prompt.textContent = promptText;
+    el.prompt.classList.toggle('hidden', !promptText);
 
     const position = screenPosition(state.player.x, state.player.y);
     const dayBox = rootEl.querySelector('.day-panel').getBoundingClientRect();
@@ -345,15 +401,17 @@ function create2DSession(containerEl) {
     const bounds = el.canvas.getBoundingClientRect();
     const viewportHeight = Math.max(bounds.height, 1);
     const viewportWidth = Math.max(bounds.width, 1);
-    const h = 840;
     const aspect = viewportWidth / viewportHeight;
-    return { height: h, width: h * aspect, pixelWidth: viewportWidth, pixelHeight: viewportHeight };
+    // Crisp 16-bit viewport zoom while smoothly scrolling across the 2880x1620 forest!
+    const h = 880;
+    const w = Math.min(WORLD_W, h * aspect);
+    return { height: h, width: w, pixelWidth: viewportWidth, pixelHeight: viewportHeight };
   }
 
   function screenPosition(x, y) {
     const { width, height, pixelWidth, pixelHeight } = worldViewport();
     const camX = THREE.MathUtils.clamp(state.player.x, width / 2, WORLD_W - width / 2);
-    const camY = THREE.MathUtils.clamp(state.player.y - 160, height / 2, WORLD_H - height / 2);
+    const camY = THREE.MathUtils.clamp(state.player.y - 40, height / 2, WORLD_H - height / 2);
     return {
       x: ((x - (camX - width / 2)) * pixelWidth) / width,
       y: ((y - (camY - height / 2)) * pixelHeight) / height,
@@ -363,7 +421,7 @@ function create2DSession(containerEl) {
   function updateCamera() {
     const { width, height } = worldViewport();
     const camX = THREE.MathUtils.clamp(state.player.x, width / 2, WORLD_W - width / 2);
-    const camY = THREE.MathUtils.clamp(state.player.y - 160, height / 2, WORLD_H - height / 2);
+    const camY = THREE.MathUtils.clamp(state.player.y - 40, height / 2, WORLD_H - height / 2);
     camera.left = -width / 2;
     camera.right = width / 2;
     camera.top = height / 2;
@@ -375,26 +433,35 @@ function create2DSession(containerEl) {
 
   function isBlocked(point, includeLogs = true) {
     const { x, y } = point;
-    if (x < 50 || x > 1750 || y < 315 || y > 910) return true;
-    if (y >= 42 && y <= 160 && Math.abs(x - 512) < (y - 42) * 1.65) return true;
-    if (x >= 350 && x <= 674 && y > 155 && y < 300) return true;
-    if (x >= 626 && x <= 660 && y > 52 && y < 150) return true;
-    if (y >= 228 && y <= 240 && ((x >= 230 && x <= 350) || (x >= 675 && x <= 825))) return true;
-    if (x < 460 && y > 520 && y < 640) return true;
+    if (x < 90 || x > WORLD_W - 90 || y < 290 || y > WORLD_H - 65) return true;
+    // Log cabin footprint
+    if (x >= 1255 && x <= 1625 && y > 340 && y < 595) return true;
+    // Fences flanking cabin yard
+    if (y >= 520 && y <= 575 && ((x >= 1055 && x <= 1245) || (x >= 1635 && x <= 1835))) return true;
+    if (y >= 685 && y <= 735 && x >= 1695 && x <= 1955) return true;
+    // Icy creek water on west/southwest — BOTH bridges & fishing dock are 100% walkable from both banks!
+    const onMainBridge = x >= 365 && x <= 820 && y >= 1055 && y <= 1185;
+    const onNorthBridge = x >= 245 && x <= 355 && y >= 690 && y <= 955;
+    const onDock = x >= 720 && x <= 875 && y >= 920 && y <= 1010;
+    if (!onMainBridge && !onNorthBridge && !onDock) {
+      if (x < 770 && y > 725 && y < 915) return true;
+      if (x > 430 && x < 735 && y >= 915 && y < 1620) return true;
+    }
 
-    const trees = [
-      [850, 675, 48],
-      [1605, 445, 38], [1740, 610, 38], [1615, 805, 36],
-      [1100, 372, 46], [1280, 560, 42], [1455, 365, 42], [1150, 852, 36], [1345, 790, 40], [1460, 907, 36],
-    ];
-    if (trees.some(([tx, ty, radius]) => Math.hypot(x - tx, y - ty) < radius)) return true;
+    // Individual depth-sorted pine tree trunk colliders
+    if (PINE_LAYOUT.some(([tx, ty, sc]) => Math.hypot(x - tx, y - ty) < 38 * sc)) return true;
+
     const solid = [
-      [196, 327, 18], [520, 370, 26], [620, 370, 24], [720, 370, 26],
-      ...(objects.snowman?.visible ? [[838, 480, 30]] : []),
-      ...(objects.snowPile?.visible ? [[834, 461, 26]] : []),
-      ...(objects.mitten?.visible ? [[objects.mitten.position.x, -objects.mitten.position.y, 12]] : []),
-      ...(objects.lostFound?.visible ? [[300, 470, 24]] : []),
-      ...(objects.decor?.visible ? [[objects.decor.position.x, -objects.decor.position.y, 20]] : []),
+      [RABBIT_POS.x, RABBIT_POS.y, 26],
+      [FIRE_POS.x, FIRE_POS.y, 34],
+      [SOUP_POS.x, SOUP_POS.y, 28],
+      [TABLE_POS.x, TABLE_POS.y, 32],
+      [1632, 645, 22], // Chopping stump
+      ...(objects.snowman?.visible ? [[SNOWMAN_POS.x, SNOWMAN_POS.y + 18, 40]] : []),
+      ...(objects.snowPile?.visible ? [[SNOWMAN_POS.x, SNOWMAN_POS.y + 18, 34]] : []),
+      ...(objects.mitten?.visible ? [[objects.mitten.position.x, -objects.mitten.position.y, 16]] : []),
+      ...(objects.lostFound?.visible ? [[LOST_FOUND_POS.x, LOST_FOUND_POS.y, 28]] : []),
+      ...(objects.decor?.visible ? [[objects.decor.position.x, -objects.decor.position.y, 22]] : []),
       ...(includeLogs ? state.logs.filter((log) => log.visible).map((log) => [log.x, log.y, log.radius]) : []),
     ];
     return solid.some(([sx, sy, radius]) => Math.hypot(x - sx, y - sy) < radius);
@@ -402,16 +469,16 @@ function create2DSession(containerEl) {
 
   function clearPickupPoint(candidate, occupied) {
     if (isBlocked(candidate, false)) return false;
-    const keepouts = [
-      [850, 675, 140],
-      [1605, 445, 128], [1740, 610, 128], [1615, 805, 126],
-      [1100, 372, 140], [1280, 560, 136], [1455, 365, 136], [1150, 852, 130], [1345, 790, 134], [1460, 907, 130],
+    if (candidate.x < 180 || candidate.x > WORLD_W - 180 || candidate.y < 460 || candidate.y > WORLD_H - 160) return false;
+    // Keep slightly clear of pine trunks & interactive stations
+    if (PINE_LAYOUT.some(([tx, ty, sc]) => Math.hypot(candidate.x - tx, candidate.y - ty) < 88 * sc)) return false;
+    const stations = [
+      [RABBIT_POS.x, RABBIT_POS.y], [1440, 690], [FIRE_POS.x, FIRE_POS.y],
+      [SOUP_POS.x, SOUP_POS.y], [TABLE_POS.x, TABLE_POS.y], [FISH_SPOT.x, FISH_SPOT.y],
+      [SNOWMAN_POS.x, SNOWMAN_POS.y],
     ];
-    if (keepouts.some(([x, y, r]) => Math.hypot(candidate.x - x, candidate.y - y) < r)) return false;
-    if (candidate.x > 330 && candidate.x < 690 && candidate.y < 390) return false;
-    const stations = [[196, 327], [512, 318], [520, 370], [620, 370], [720, 370], [FISH_SPOT.x, FISH_SPOT.y]];
-    if (stations.some(([x, y]) => Math.hypot(candidate.x - x, candidate.y - y) < 100)) return false;
-    return occupied.every((point) => Math.hypot(candidate.x - point.x, candidate.y - point.y) >= 170);
+    if (stations.some(([x, y]) => Math.hypot(candidate.x - x, candidate.y - y) < 110)) return false;
+    return occupied.every((point) => Math.hypot(candidate.x - point.x, candidate.y - point.y) >= 180);
   }
 
   function spawnLogs() {
@@ -421,19 +488,20 @@ function create2DSession(containerEl) {
     for (let index = 0; index < needed; index++) {
       let spot = null;
       for (let attempt = 0; attempt < 700 && !spot; attempt++) {
-        const candidate = { x: 75 + Math.random() * 1640, y: 315 + Math.random() * 565 };
+        // Spawn firewood logs naturally across the Cabin Yard + East/West/South outer woods!
+        const candidate = { x: 220 + Math.random() * (WORLD_W - 440), y: 480 + Math.random() * (WORLD_H - 680) };
         if (clearPickupPoint(candidate, occupied)) spot = candidate;
       }
-      spot ||= { x: 770 + index * 120, y: 700 };
+      spot ||= { x: 1180 + index * 150, y: 920 };
       const log = state.logs[index];
       log.x = spot.x;
       log.y = spot.y;
-      log.scale = 0.62 + Math.random() * 0.36;
-      log.radius = log.scale * 24;
+      log.scale = 2.6 + Math.random() * 0.5;
+      log.radius = 22;
       log.visible = true;
       log.mesh.visible = true;
-      const baseW = (log.texture.image.naturalWidth || 180) * log.scale;
-      const baseH = (log.texture.image.naturalHeight || 100) * log.scale;
+      const baseW = (log.texture.image.naturalWidth || 22) * log.scale;
+      const baseH = (log.texture.image.naturalHeight || 16) * log.scale;
       log.mesh.geometry.dispose();
       log.mesh.geometry = new THREE.PlaneGeometry(baseW, baseH);
       log.mesh.position.set(spot.x, -spot.y, 2 + spot.y * 0.001);
@@ -449,13 +517,11 @@ function create2DSession(containerEl) {
     objects.mitten.visible = false;
     let spot = null;
     for (let attempt = 0; attempt < 500 && !spot; attempt++) {
-      const candidate = { x: 75 + Math.random() * 1640, y: 315 + Math.random() * 565 };
-      if (isBlocked(candidate, false)) continue;
-      if (Math.hypot(candidate.x - 300, candidate.y - 470) < 110) continue;
-      if (state.logs.some((log) => log.visible && Math.hypot(candidate.x - log.x, candidate.y - log.y) < 110)) continue;
+      const candidate = { x: 1850 + Math.random() * 750, y: 520 + Math.random() * 820 };
+      if (!clearPickupPoint(candidate, [])) continue;
       spot = candidate;
     }
-    if (!spot) spot = { x: 1180, y: 700 };
+    if (!spot) spot = { x: 2180, y: 780 };
     objects.mitten.position.set(spot.x, -spot.y, 2.6 + spot.y * 0.001);
     objects.mitten.renderOrder = 2000 + Math.round(spot.y * 2);
     objects.mitten.visible = true;
@@ -466,11 +532,11 @@ function create2DSession(containerEl) {
     let spot = null;
     const occupied = state.logs.filter((log) => log.visible).map((log) => ({ x: log.x, y: log.y }));
     for (let attempt = 0; attempt < 700 && !spot; attempt++) {
-      const candidate = { x: 75 + Math.random() * 1640, y: 315 + Math.random() * 565 };
+      const candidate = { x: 260 + Math.random() * (WORLD_W - 520), y: 520 + Math.random() * (WORLD_H - 720) };
       if (!clearPickupPoint(candidate, occupied)) continue;
       spot = candidate;
     }
-    if (!spot) spot = { x: 1180, y: 700 };
+    if (!spot) spot = { x: 2050, y: 760 };
     objects.decor.position.set(spot.x, -spot.y, 2.6 + spot.y * 0.001);
     objects.decor.renderOrder = 2000 + Math.round(spot.y * 2);
     objects.decor.visible = state.day === 3 && state.done.decorate === false;
@@ -484,13 +550,13 @@ function create2DSession(containerEl) {
     for (const chore of state.chores) {
       if (choreDone(chore)) continue;
       let pos;
-      if (chore === 'rabbit') pos = { x: 196, y: 327 };
-      else if (chore === 'soup') pos = { x: 620, y: 370 };
-      else if (chore === 'snowman') pos = { x: 834, y: 461 };
-      else if (chore === 'mitten') pos = state.done.mitten ? { x: 300, y: 470 } : { x: objects.mitten.position.x, y: -objects.mitten.position.y };
+      if (chore === 'rabbit') pos = RABBIT_POS;
+      else if (chore === 'soup') pos = SOUP_POS;
+      else if (chore === 'snowman') pos = SNOWMAN_POS;
+      else if (chore === 'mitten') pos = state.done.mitten ? LOST_FOUND_POS : { x: objects.mitten.position.x, y: -objects.mitten.position.y };
       else if (chore === 'decorate') {
         pos = state.done.decorate === 'found'
-          ? { x: 512, y: 318 }
+          ? { x: CABIN_POS.x, y: CABIN_POS.baseY + 25 }
           : { x: objects.decor.position.x, y: -objects.decor.position.y };
       } else pos = FISH_SPOT;
       const unlocked = state.minute >= choreTime(chore);
@@ -499,10 +565,10 @@ function create2DSession(containerEl) {
     }
     const fishingLabel = state.chores.includes('fish') && !state.done.fish ? 'Catch a fish' : 'Fish (optional)';
     candidates.push({ kind: 'fishing', x: FISH_SPOT.x, y: FISH_SPOT.y, label: fishingLabel });
-    let fireLabel = state.done.fire ? 'The fireplace is lit' : 'Place the last log';
+    let fireLabel = state.done.fire ? 'The fireplace is lit' : 'Light the fireplace';
     if (state.wood < woodNeed()) fireLabel = `Gather ${woodNeed() - state.wood} more wood`;
     else if (state.minute < FIRE_TIME) fireLabel = 'Light the fire at 7:35 PM';
-    if (!state.done.fire) candidates.push({ kind: 'fire', x: 520, y: 370, label: fireLabel });
+    if (!state.done.fire) candidates.push({ kind: 'fire', x: FIRE_POS.x, y: FIRE_POS.y, label: fireLabel });
 
     let nearest = null;
     let distance = INTERACT_DISTANCE;
@@ -565,7 +631,14 @@ function create2DSession(containerEl) {
         break;
       case 'soup':
         if (state.minute < choreTime('soup')) setMessage(`Soup time starts at ${clockText(choreTime('soup'))}.`);
-        else { state.done.soup = true; objects.soup.material.color.setRGB(1.12, 1.04, 0.82); setMessage('Soup is simmering. Take a moment to warm up.'); }
+        else {
+          state.done.soup = true;
+          if (objects.soupSteamTex) {
+            objects.soup.material.map = objects.soupSteamTex;
+            objects.soup.material.needsUpdate = true;
+          }
+          setMessage('Soup is simmering. Stand nearby to warm up.');
+        }
         break;
       case 'snowman':
         if (state.minute < choreTime('snowman')) setMessage(`Build the snowman at ${clockText(choreTime('snowman'))}.`);
@@ -609,8 +682,11 @@ function create2DSession(containerEl) {
         else if (state.minute < FIRE_TIME) setMessage('The evening is not over yet. Light the fire at 7:35 PM.');
         else {
           state.done.fire = true;
-          objects.fireplace.material.color.setRGB(1.35, 0.8, 0.55);
-          setMessage(allChoresDone() ? 'Nico places the last log in the fireplace.' : 'The fire is lit. Finish the remaining cozy chores.');
+          if (objects.fireLit1Tex) {
+            objects.fireplace.material.map = objects.fireLit1Tex;
+            objects.fireplace.material.needsUpdate = true;
+          }
+          setMessage(allChoresDone() ? 'Nico lights the warm fire.' : 'The fire is lit. Finish the remaining cozy chores.');
         }
         break;
     }
@@ -638,11 +714,17 @@ function create2DSession(containerEl) {
     state.fishWillBite = false;
     state.message = '';
     state.messageTime = 0;
-    state.player.x = 512;
-    state.player.y = 450;
+    state.player.x = 1440;
+    state.player.y = 690;
     animateNico('idle');
-    objects.soup.material.color.setRGB(1, 1, 1);
-    objects.fireplace.material.color.setRGB(1, 1, 1);
+    if (objects.soupIdleTex) {
+      objects.soup.material.map = objects.soupIdleTex;
+      objects.soup.material.needsUpdate = true;
+    }
+    if (objects.fireUnlitTex) {
+      objects.fireplace.material.map = objects.fireUnlitTex;
+      objects.fireplace.material.needsUpdate = true;
+    }
     objects.garland.visible = state.day === 3 && state.done.decorate === true;
     objects.decor.visible = state.day === 3 && state.done.decorate === false;
     objects.snowman.visible = state.day > 2;
@@ -707,7 +789,8 @@ function create2DSession(containerEl) {
       state.footstepTimer -= delta;
       if (state.footstepTimer <= 0) {
         playFootstep();
-        state.footstepTimer = 0.34;
+        stampFootprint(state.player.x, state.player.y + 34);
+        state.footstepTimer = 0.32;
       }
       input.normalize();
       state.player.facing = input.x ? Math.sign(input.x) : state.player.facing;
@@ -751,20 +834,32 @@ function create2DSession(containerEl) {
     const walkBounce = player.animation === 'walk' ? 1 + Math.sin(state.ambient * 18) * 0.035 : 1;
     objects.nico.scale.x = objects.nicoBaseX * player.facing * idlePulse;
     objects.nico.scale.y = objects.nicoBaseY * idlePulse * walkBounce;
-    moveSprite(objects.nico, player.x, player.y, 2.5 + player.y * 0.001, 3000 + Math.round(player.y * 2));
+    moveSprite(objects.nico, player.x, player.y, 2.5 + player.y * 0.001, 2000 + Math.round((player.y + 52) * 2));
 
-    const cabinScreen = screenPosition(512, 220);
-    const fireScreen = screenPosition(520, 370);
+    const cabinScreen = screenPosition(CABIN_POS.x, CABIN_POS.y + 85);
+    const fireScreen = screenPosition(FIRE_POS.x, FIRE_POS.y);
     el.cabinGlow.style.left = `${cabinScreen.x}px`;
     el.cabinGlow.style.top = `${cabinScreen.y}px`;
     el.fireGlow.style.left = `${fireScreen.x}px`;
     el.fireGlow.style.top = `${fireScreen.y}px`;
+    el.fireGlow.style.opacity = state.done.fire ? '1' : '0';
 
-    objects.rabbit.position.y = -(327 + Math.sin(state.ambient * 2.3) * 3);
+    objects.rabbit.position.y = -(RABBIT_POS.y + Math.sin(state.ambient * 2.3) * 3);
     objects.rabbit.rotation.z = Math.sin(state.ambient * 2.3) * 0.035;
-    objects.snowman.position.y = -(480 + Math.sin(state.ambient * 1.5 + 1) * 1);
-    objects.soup.scale.setScalar(1 + Math.sin(state.ambient * 2.4) * 0.025);
-    objects.fireplace.scale.setScalar(1 + Math.sin(state.ambient * 17) * 0.035);
+    objects.snowman.position.y = -(SNOWMAN_POS.y + Math.sin(state.ambient * 1.5 + 1) * 1);
+    objects.soup.scale.setScalar(1 + (state.done.soup ? Math.sin(state.ambient * 3.8) * 0.035 : 0));
+
+    // Flickering animated pixel flame once the firepit is lit!
+    if (state.done.fire && objects.fireLit1Tex && objects.fireLit2Tex) {
+      const fTex = Math.floor(state.ambient * 7) % 2 === 0 ? objects.fireLit1Tex : objects.fireLit2Tex;
+      if (objects.fireplace.material.map !== fTex) {
+        objects.fireplace.material.map = fTex;
+        objects.fireplace.material.needsUpdate = true;
+      }
+      objects.fireplace.scale.setScalar(1 + Math.sin(state.ambient * 16) * 0.03);
+    } else {
+      objects.fireplace.scale.setScalar(1);
+    }
 
     if (objects.fishingLine && objects.fishingBobber) {
       const startX = player.x - 18;
@@ -784,9 +879,9 @@ function create2DSession(containerEl) {
 
     state.snow.forEach((flake) => {
       flake.y += flake.speed * delta;
-      flake.x += Math.sin(state.ambient + flake.phase) * 7 * delta;
-      if (flake.y > 960) { flake.y = 300; flake.x = Math.random() * WORLD_W; }
-      flake.mesh.position.set(flake.x, -flake.y, 1.2);
+      flake.x += Math.sin(state.ambient + flake.phase) * 9 * delta;
+      if (flake.y > WORLD_H) { flake.y = 40; flake.x = Math.random() * WORLD_W; }
+      flake.mesh.position.set(flake.x, -flake.y, 9.2);
     });
 
     for (const tree of state.treeCanopies) {
@@ -802,13 +897,37 @@ function create2DSession(containerEl) {
       }
       positions.needsUpdate = true;
     }
+
+    // Gently fade 2D snow footprints over 12s
+    for (const fp of state.footprints) {
+      if (fp.age < 12.0) {
+        fp.age += delta;
+        const alpha = Math.max(0, 1 - fp.age / 12.0) * 0.55;
+        fp.mesh.material.opacity = alpha;
+        if (fp.age >= 12.0) fp.mesh.visible = false;
+      }
+    }
     updateCamera();
   }
 
+  function stampFootprint(x, y) {
+    if (!state.footprints.length) return;
+    let oldest = state.footprints[0];
+    for (const fp of state.footprints) {
+      if (fp.age > oldest.age) oldest = fp;
+    }
+    state.footstepSide *= -1;
+    oldest.age = 0;
+    oldest.mesh.visible = true;
+    oldest.mesh.material.opacity = 0.55;
+    oldest.mesh.position.set(x + state.footstepSide * 7, -(y + (Math.random() - 0.5) * 4), 0.2);
+  }
+
   function warmup(delta) {
-    const nearSoup = Math.hypot(state.player.x - 620, state.player.y - 370) < 110;
-    const nearFire = Math.hypot(state.player.x - 520, state.player.y - 370) < 140;
-    state.cold = THREE.MathUtils.clamp(state.cold + (nearSoup || nearFire ? -2.5 : 0.75) * delta, 0, 100);
+    const nearSoup = state.done.soup && Math.hypot(state.player.x - SOUP_POS.x, state.player.y - SOUP_POS.y) < 135;
+    const nearFire = state.done.fire && Math.hypot(state.player.x - FIRE_POS.x, state.player.y - FIRE_POS.y) < 165;
+    const nearPorch = Math.hypot(state.player.x - CABIN_POS.x, state.player.y - (CABIN_POS.baseY + 40)) < 145;
+    state.cold = THREE.MathUtils.clamp(state.cold + (nearSoup || nearFire || nearPorch ? -2.8 : 0.72) * delta, 0, 100);
     if (state.cold >= 100 && !state.tooCold) {
       state.tooCold = true;
       state.fishing = false;
@@ -837,13 +956,13 @@ function create2DSession(containerEl) {
   }
 
   function addWaterWaves() {
-    const centers = [[65, 565], [170, 605], [290, 558], [360, 595]];
+    const centers = [[220, 810], [450, 840], [720, 855], [610, 1140], [560, 1340]];
     for (let index = 0; index < centers.length; index++) {
       const [x, y] = centers[index];
       const positions = new Float32Array(15 * 3);
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
-      const material = new THREE.LineBasicMaterial({ color: 0xc7e8e0, transparent: true, opacity: 0.78 });
+      const material = new THREE.LineBasicMaterial({ color: 0x7e96bf, transparent: true, opacity: 0.62 });
       const mesh = new THREE.Line(geometry, material);
       mesh.position.set(x, -y, 0.4);
       mesh.renderOrder = 4;
@@ -853,51 +972,28 @@ function create2DSession(containerEl) {
   }
 
   function addSnow() {
-    for (let i = 0; i < 92; i++) {
-      const radius = 2.8 + Math.random() * 2.1;
+    for (let i = 0; i < 140; i++) {
+      const radius = 2.6 + Math.random() * 2.0;
       const mesh = new THREE.Mesh(
-        new THREE.CircleGeometry(radius, 9),
-        new THREE.MeshBasicMaterial({ color: 0xfffdf5, transparent: true, opacity: 0.88 + Math.random() * 0.12, depthTest: false }),
+        new THREE.CircleGeometry(radius, 8),
+        new THREE.MeshBasicMaterial({ color: 0xe6effc, transparent: true, opacity: 0.78 + Math.random() * 0.2, depthTest: false }),
       );
-      const flake = { mesh, x: Math.random() * WORLD_W, y: 300 + Math.random() * 660, speed: 18 + Math.random() * 30, phase: Math.random() * 10 };
-      mesh.position.set(flake.x, -flake.y, 1.2);
-      mesh.renderOrder = 5;
+      const flake = { mesh, x: Math.random() * WORLD_W, y: Math.random() * WORLD_H, speed: 20 + Math.random() * 34, phase: Math.random() * 10 };
+      mesh.position.set(flake.x, -flake.y, 9.2);
+      mesh.renderOrder = 9500;
       scene.add(mesh);
       state.snow.push(flake);
     }
   }
 
   async function createTreeCanopies() {
-    const image = new Image();
-    image.src = `${ENV}winter_tree_canopies.svg`;
-    await image.decode();
-    if (disposed) return;
-    const regions = [
-      [750, 490, 200, 220, 760, 940, 700],
-      [1025, 230, 210, 230, 1035, 1225, 449],
-      [1150, 430, 225, 215, 1165, 1370, 630], [1325, 245, 220, 205, 1335, 1540, 437],
-      [1035, 745, 220, 205, 1040, 1260, 911], [1245, 675, 225, 195, 1255, 1475, 854],
-      [1385, 810, 151, 150, 1395, 1535, 958],
-    ];
-    regions.forEach(([sx, sy, sw, sh, left, right, base]) => {
-      const canvas = document.createElement('canvas');
-      canvas.width = sw;
-      canvas.height = sh;
-      canvas.getContext('2d').drawImage(image, sx, sy, sw, sh, 0, 0, sw, sh);
-      const map = new THREE.CanvasTexture(canvas);
-      map.colorSpace = THREE.SRGBColorSpace;
-      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(sw, sh), spriteMaterial(map));
-      mesh.position.set(sx + sw / 2, -(sy + sh / 2), 8);
-      mesh.renderOrder = 10000;
-      mesh.visible = false;
-      scene.add(mesh);
-      state.treeCanopies.push({ mesh, left, right, base });
-    });
+    // Modular pine trees are individually Y-depth-sorted inside createWorld()!
   }
 
   function setDayProps() {
-    const tint = state.day === 1 ? 1 : state.day === 2 ? 0.97 : state.day === 3 ? 0.91 : 0.78;
-    objects.background.material.color.setRGB(tint, Math.min(1, tint + 0.025), Math.min(1, tint + 0.06));
+    const tint = state.day === 1 ? 1 : state.day === 2 ? 0.96 : state.day === 3 ? 0.90 : 0.78;
+    objects.background.material.color.setRGB(tint, Math.min(1, tint + 0.02), Math.min(1, tint + 0.05));
+    // Day 2 starts with a snow pile to build into the snowman; Day 3+ keeps the built snowman!
     objects.snowman.visible = state.day > 2 || (state.day === 2 && state.done.snowman);
     objects.snowPile.visible = state.day === 2 && !state.done.snowman;
     objects.mitten.visible = state.day === 2 && !state.done.mitten;
@@ -909,86 +1005,113 @@ function create2DSession(containerEl) {
   async function createWorld() {
     const yardBase = new THREE.Mesh(
       new THREE.PlaneGeometry(WORLD_W, WORLD_H),
-      new THREE.MeshBasicMaterial({ color: 0xf1eddf, depthTest: false, depthWrite: false }),
+      new THREE.MeshBasicMaterial({ color: 0x38466c, depthTest: false, depthWrite: false }),
     );
     yardBase.position.set(WORLD_W / 2, -WORLD_H / 2, -21);
     yardBase.renderOrder = -1;
     scene.add(yardBase);
 
-    const env = await texture(`${ENV}winter_clearing.svg`);
+    // Modular 16-bit ground map (960x540 scaled exact 3x -> 2880x1620)
+    const env = await texture(`${ENV}winter_ground.png`);
     if (disposed) return;
-    const background = addSprite(env, 1536 / 2, WORLD_H / 2, 1, 1, -20, 0);
+    const background = addSprite(env, WORLD_W / 2, WORLD_H / 2, 3.0, 3.0, -20, 0);
     background.material.depthTest = false;
     objects.background = background;
 
-    const distantTree = await texture(`${ENV}winter_distant_tree.svg`);
-    const extension = await texture(`${ENV}winter_extension.svg`);
-    if (disposed) return;
-    addSprite(extension, 1668, WORLD_H / 2, 1, 1, -19, 0);
-
-    const horizonTrees = [
-      [60, 242, 0.64], [180, 231, 0.70], [300, 246, 0.62],
-      [1540, 242, 0.60], [1670, 231, 0.68], [1760, 246, 0.60],
-      [1605, 445, 0.98], [1740, 610, 0.96], [1615, 805, 0.88],
-    ];
-    for (const [x, y, scale] of horizonTrees) {
-      addSprite(distantTree, x, y, scale, scale, -10, 1);
+    // Pooled 2D snow footprints (28 subtle dark-indigo prints)
+    const fpGeo = new THREE.PlaneGeometry(14, 9);
+    for (let i = 0; i < 28; i++) {
+      const fpMat = new THREE.MeshBasicMaterial({
+        color: 0x283458,
+        transparent: true,
+        opacity: 0,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const fpMesh = new THREE.Mesh(fpGeo, fpMat);
+      fpMesh.renderOrder = 3;
+      fpMesh.visible = false;
+      scene.add(fpMesh);
+      state.footprints.push({ mesh: fpMesh, age: 99 });
     }
 
     const files = {
-      rabbit: 'rabbit.svg', firewood: 'firewood.svg', soup: 'soup_pot.svg', fireplace: 'fireplace.svg',
-      bowls: 'two_bowls.svg', snowman: 'snowman.svg', snowPile: 'snow_pile.svg', mitten: 'mitten.svg',
-      lostFound: 'lost_found.svg', garland: 'cabin_garland.svg', nicoIdle: 'nico.svg',
-      nicoWalk1: 'nico_walk_1.svg', nicoWalk2: 'nico_walk_2.svg', nicoCast1: 'nico_cast_1.svg', nicoCast2: 'nico_cast_2.svg',
+      pineTree: 'pine_tree.png', cabin: 'cabin.png',
+      rabbit: 'rabbit.png', firewood: 'firewood.png',
+      soup: 'soup_pot.png', soupSteam: 'soup_pot_steaming.png',
+      fireUnlit: 'firepit_unlit.png', fireLit1: 'firepit_lit_1.png', fireLit2: 'firepit_lit_2.png',
+      bowls: 'two_bowls.png', snowman: 'snowman.png', snowPile: 'snow_pile.png', mitten: 'mitten.png',
+      lostFound: 'lost_found.png', garland: 'cabin_garland.png', nicoIdle: 'nico.png',
+      nicoWalk1: 'nico_walk_1.png', nicoWalk2: 'nico_walk_2.png', nicoCast1: 'nico_cast_1.png', nicoCast2: 'nico_cast_2.png',
     };
     const maps = Object.fromEntries(
       await Promise.all(Object.entries(files).map(async ([key, file]) => [key, await texture(`${ASSETS}${file}`)])),
     );
     if (disposed) return;
 
-    objects.rabbit = addSprite(maps.rabbit, 196, 327, 0.3, 0.3, 2.4, 2654);
-    objects.fireplace = addSprite(maps.fireplace, 520, 370, 0.55, 0.55, 2.5, 2740);
-    objects.soup = addSprite(maps.soup, 620, 370, 0.7, 0.7, 2.5, 2740);
-    objects.table = addSprite(maps.bowls, 720, 370, 0.48, 0.48, 2.5, 2740);
-    objects.snowman = addSprite(maps.snowman, 838, 422, 0.5, 0.5, 2.7, 2844);
-    objects.snowPile = addSprite(maps.snowPile, 834, 461, 0.48, 0.48, 2.8, 2922);
-    objects.mitten = addSprite(maps.mitten, 720, 430, 0.42, 0.42, 2.6, 2860);
-    objects.lostFound = addSprite(maps.lostFound, 300, 470, 0.58, 0.58, 2.7, 2940);
-    objects.decor = addSprite(maps.garland, 810, 365, 0.55, 0.55, 2.6, 2730);
-    objects.garland = addSprite(maps.garland, 512, 158, 0.62, 0.62, 3.1, 2600);
+    const PX = 3.0;
+
+    // 1. Place modular transparent Log Cabin (Y-depth-sorted at its porch base!)
+    objects.cabin = addSprite(maps.cabin, CABIN_POS.x, CABIN_POS.y, PX, PX, 2.2, 2000 + Math.round(CABIN_POS.baseY * 2));
+
+    // 2. Place all 50+ individual transparent snow-capped Pine Trees (true Y-depth-sorted!)
+    for (const [tx, ty, sc] of PINE_LAYOUT) {
+      const treeH = (maps.pineTree.image.naturalHeight || 80) * PX * sc;
+      const centerY = ty - treeH * 0.42;
+      const tMesh = addSprite(maps.pineTree, tx, centerY, PX * sc, PX * sc, 2.3 + ty * 0.0005, 2000 + Math.round(ty * 2));
+      if (tx % 2 === 1) tMesh.scale.x *= -1;
+    }
+
+    // 3. Place ALL Task-Matched Interactive Chore Stations clearly visible & matching the world!
+    objects.soupIdleTex = maps.soup;
+    objects.soupSteamTex = maps.soupSteam;
+    objects.fireUnlitTex = maps.fireUnlit;
+    objects.fireLit1Tex = maps.fireLit1;
+    objects.fireLit2Tex = maps.fireLit2;
+
+    objects.rabbit = addSprite(maps.rabbit, RABBIT_POS.x, RABBIT_POS.y, 0.92, 0.92, 2.4, 2000 + Math.round((RABBIT_POS.y + 30) * 2));
+    objects.fireplace = addSprite(maps.fireUnlit, FIRE_POS.x, FIRE_POS.y, PX, PX, 2.4, 2000 + Math.round((FIRE_POS.y + 24) * 2));
+    objects.soup = addSprite(maps.soup, SOUP_POS.x, SOUP_POS.y, PX, PX, 2.4, 2000 + Math.round((SOUP_POS.y + 24) * 2));
+    objects.table = addSprite(maps.bowls, TABLE_POS.x, TABLE_POS.y, PX, PX, 2.4, 2000 + Math.round((TABLE_POS.y + 22) * 2));
+    objects.snowman = addSprite(maps.snowman, SNOWMAN_POS.x, SNOWMAN_POS.y, 0.85, 0.85, 2.5, 2000 + Math.round((SNOWMAN_POS.y + 55) * 2));
+    objects.snowPile = addSprite(maps.snowPile, SNOWMAN_POS.x, SNOWMAN_POS.y + 30, PX, PX, 2.5, 2000 + Math.round((SNOWMAN_POS.y + 45) * 2));
+    objects.mitten = addSprite(maps.mitten, 2180, 780, PX, PX, 2.5, 2000 + Math.round(780 * 2));
+    objects.lostFound = addSprite(maps.lostFound, LOST_FOUND_POS.x, LOST_FOUND_POS.y, PX, PX, 2.5, 2000 + Math.round((LOST_FOUND_POS.y + 25) * 2));
+    objects.decor = addSprite(maps.garland, 2050, 760, PX, PX, 2.5, 2000 + Math.round(760 * 2));
+    objects.garland = addSprite(maps.garland, CABIN_POS.x, CABIN_POS.y + 12, 3.8, 3.8, 3.1, 2000 + Math.round((CABIN_POS.baseY + 20) * 2));
 
     const fishingGeometry = new THREE.BufferGeometry();
     fishingGeometry.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
-    objects.fishingLine = new THREE.Line(fishingGeometry, new THREE.LineBasicMaterial({ color: 0x594d3e, depthTest: false }));
-    objects.fishingLine.renderOrder = 3805;
+    objects.fishingLine = new THREE.Line(fishingGeometry, new THREE.LineBasicMaterial({ color: 0x9aaec8, depthTest: false }));
+    objects.fishingLine.renderOrder = 8500;
     objects.fishingLine.visible = false;
     scene.add(objects.fishingLine);
     objects.fishingBobber = new THREE.Mesh(
       new THREE.CircleGeometry(7, 12),
       new THREE.MeshBasicMaterial({ color: 0xe6784d, depthTest: false }),
     );
-    objects.fishingBobber.renderOrder = 3806;
+    objects.fishingBobber.renderOrder = 8501;
     objects.fishingBobber.visible = false;
     scene.add(objects.fishingBobber);
     objects.decor.visible = false;
     objects.garland.visible = false;
 
-    objects.nicoBaseY = 0.38;
-    objects.nicoIdle = addSprite(maps.nicoIdle, 0, 0, 0.28, 0.38, 2.95, 3900);
-    objects.nicoWalk1 = addSprite(maps.nicoWalk1, 0, 0, 0.28, 0.38, 2.95, 3900);
-    objects.nicoWalk2 = addSprite(maps.nicoWalk2, 0, 0, 0.28, 0.38, 2.95, 3900);
-    objects.nicoCast1 = addSprite(maps.nicoCast1, 0, 0, 0.28, 0.38, 2.95, 3900);
-    objects.nicoCast2 = addSprite(maps.nicoCast2, 0, 0, 0.28, 0.38, 2.95, 3900);
-    objects.nico = addSprite(maps.nicoIdle, 512, 450, 0.28, 0.38, 2.95, 3900);
+    const NICO_SC = 0.88;
+    objects.nicoIdle = addSprite(maps.nicoIdle, 0, 0, NICO_SC, NICO_SC, 2.95, 3900);
+    objects.nicoWalk1 = addSprite(maps.nicoWalk1, 0, 0, NICO_SC, NICO_SC, 2.95, 3900);
+    objects.nicoWalk2 = addSprite(maps.nicoWalk2, 0, 0, NICO_SC, NICO_SC, 2.95, 3900);
+    objects.nicoCast1 = addSprite(maps.nicoCast1, 0, 0, NICO_SC, NICO_SC, 2.95, 3900);
+    objects.nicoCast2 = addSprite(maps.nicoCast2, 0, 0, NICO_SC, NICO_SC, 2.95, 3900);
+    objects.nico = addSprite(maps.nicoIdle, 1440, 690, NICO_SC, NICO_SC, 2.95, 3900);
     objects.nicoBaseY = objects.nico.scale.y;
     objects.nicoBaseX = objects.nico.scale.x;
     [objects.nicoIdle, objects.nicoWalk1, objects.nicoWalk2, objects.nicoCast1, objects.nicoCast2].forEach((mesh) => { mesh.visible = false; });
     objects.nico.visible = true;
 
     for (let i = 0; i < 5; i++) {
-      const mesh = addSprite(maps.firewood, 0, 0, 0.8, 0.8, 2, 0);
+      const mesh = addSprite(maps.firewood, 0, 0, PX, PX, 2, 0);
       mesh.visible = false;
-      state.logs.push({ mesh, texture: maps.firewood, x: 0, y: 0, scale: 0.8, radius: 20, visible: false });
+      state.logs.push({ mesh, texture: maps.firewood, x: 0, y: 0, scale: PX, radius: 22, visible: false });
     }
 
     state.chores = CHORES_BY_DAY[0];
