@@ -47,6 +47,8 @@ export class PlayerController {
     this.isMoving = false;
     this.isRunning = false;
     this.movementSpeed = 0;
+    this._speedMultiplier = 1.0;
+    this._shiverIntensity = 0.0;
 
     this._camera.rotation.order = 'YXZ';
     this._syncCamera();
@@ -171,6 +173,11 @@ export class PlayerController {
     };
   }
 
+  setMovementConstraints({ speedMultiplier = 1.0, shiverIntensity = 0.0 } = {}) {
+    this._speedMultiplier = speedMultiplier;
+    this._shiverIntensity = shiverIntensity;
+  }
+
   update(dt) {
     if (!this._enabled) {
       this._syncCamera();
@@ -186,8 +193,13 @@ export class PlayerController {
     if (this._keys.has('KeyA') || this._keys.has('ArrowLeft')) moveRight -= 1;
 
     const hasInput = moveForward !== 0 || moveRight !== 0;
-    const wantsRun = (this._keys.has('ShiftLeft') || this._keys.has('ShiftRight')) && hasInput && moveForward >= 0;
-    const targetSpeed = wantsRun ? RUN_SPEED : WALK_SPEED;
+    const canSprint = this._speedMultiplier >= 0.95;
+    const wantsRun =
+      canSprint &&
+      (this._keys.has('ShiftLeft') || this._keys.has('ShiftRight')) &&
+      hasInput &&
+      moveForward >= 0;
+    const targetSpeed = (wantsRun ? RUN_SPEED : WALK_SPEED) * this._speedMultiplier;
 
     let desiredVx = 0;
     let desiredVz = 0;
@@ -291,12 +303,21 @@ export class PlayerController {
     const cosY = Math.cos(this.rotation.y);
     const sinY = Math.sin(this.rotation.y);
 
+    // Subtle involuntary cold shiver micro-tremor when freezing
+    let shX = 0;
+    let shY = 0;
+    if (this._shiverIntensity > 0.01 && this._enabled) {
+      const now = performance.now() * 0.045;
+      shX = Math.sin(now * 1.7) * 0.0045 * this._shiverIntensity;
+      shY = Math.cos(now * 2.3) * 0.0038 * this._shiverIntensity;
+    }
+
     this._camera.position.set(
       this.position.x + cosY * this._bobOffsetX,
       EYE_HEIGHT + this._bobOffsetY,
       this.position.z - sinY * this._bobOffsetX,
     );
-    this._camera.rotation.set(this.rotation.x, this.rotation.y, 0, 'YXZ');
+    this._camera.rotation.set(this.rotation.x + shY, this.rotation.y + shX, 0, 'YXZ');
   }
 
   dispose() {

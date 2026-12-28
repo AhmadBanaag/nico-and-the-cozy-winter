@@ -208,6 +208,110 @@ export class PsxRenderer {
 
     // Low-poly handheld flashlight viewmodel in lower-right corner
     this._createFlashlightViewmodel();
+
+    // Floating low-poly PSX red mittens for Hold [H] Warm Hands (alternating over-under rub)
+    this._createWarmHandsViewmodel();
+  }
+
+  _createWarmHandsViewmodel() {
+    const group = new THREE.Group();
+    const mittenMat = this.createPsxMaterial({ color: 0xa42a2e, flatShading: true });
+    const thumbMat = this.createPsxMaterial({ color: 0x7e1e22, flatShading: true });
+    const cuffMat = this.createPsxMaterial({ color: 0xc2cfe0, flatShading: true });
+
+    const buildMitten = (side) => {
+      const m = new THREE.Group();
+
+      // Main faceted low-poly mitten palm/fingers
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.048, 0.145), mittenMat);
+      m.add(palm);
+
+      // Tapered rounded-ish low-poly mitten fingertip cap
+      const tip = new THREE.Mesh(new THREE.BoxGeometry(0.092, 0.040, 0.055), mittenMat);
+      tip.position.set(0, 0, -0.088);
+      m.add(tip);
+
+      // Thumb on inner side
+      const thumb = new THREE.Mesh(new THREE.BoxGeometry(0.042, 0.036, 0.072), thumbMat);
+      thumb.position.set(-side * 0.062, -0.005, -0.015);
+      thumb.rotation.y = side * 0.45;
+      m.add(thumb);
+
+      // Short floating white winter cuff (no arm!)
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.058, 0.055, 6), cuffMat);
+      cuff.rotation.x = Math.PI * 0.5;
+      cuff.position.set(0, 0, 0.095);
+      m.add(cuff);
+
+      return m;
+    };
+
+    this._leftMitten = buildMitten(-1);
+    this._rightMitten = buildMitten(1);
+    group.add(this._leftMitten, this._rightMitten);
+
+    // Tiny ultra-short-range light strictly on the mittens when warming (0.7m reach, never lights trees)
+    this._handsLight = new THREE.PointLight(0xdce6f5, 0, 0.72, 2.0);
+    this._handsLight.position.set(0, 0.14, 0.08);
+    group.add(this._handsLight);
+
+    group.position.set(0, -0.45, -0.42);
+    group.visible = false;
+    this.camera.add(group);
+    this.warmHandsGroup = group;
+  }
+
+  /**
+   * Animates the floating PSX mittens in an alternating over-under rub while holding [H],
+   * and dips the flashlight viewmodel & aim smoothly out of the way.
+   */
+  updateWarmHands(handRaise, elapsedSec, isMoving, isRunning) {
+    // 1. Flashlight viewmodel sway + dip when warming hands
+    if (this.flashlightModel) {
+      const sway = isMoving ? Math.sin(elapsedSec * (isRunning ? 11 : 6.5)) : 0;
+      const swayAmp = isRunning ? 0.018 : 0.008;
+      this.flashlightModel.position.y = -0.22 + sway * swayAmp - handRaise * 0.24;
+      this.flashlightModel.position.x = 0.24 + Math.cos(elapsedSec * 3.2) * (swayAmp * 0.4) + handRaise * 0.08;
+      this.flashlightModel.rotation.x = 0.06 - handRaise * 0.75;
+    }
+
+    // Dip flashlight aim downward slightly while rubbing hands
+    if (this.flashlightTarget) {
+      this.flashlightTarget.position.y = -0.22 - handRaise * 4.2;
+    }
+
+    // 2. Floating PSX mittens alternating over-under rub
+    if (!this.warmHandsGroup) return;
+    if (handRaise <= 0.01) {
+      this.warmHandsGroup.visible = false;
+      this._handsLight.intensity = 0;
+      return;
+    }
+
+    this.warmHandsGroup.visible = true;
+    this.warmHandsGroup.position.set(0, -0.44 + handRaise * 0.26, -0.40);
+    this._handsLight.intensity = 0.75 * handRaise;
+
+    // Smoothly alternate which hand is on top every ~2 rubs so the motion feels natural
+    const swapWave = Math.sin(elapsedSec * 2.1); // -1..+1
+    const topBlend = Math.max(-1, Math.min(1, swapWave * 2.2)); // smooth plateau at +1 (right on top) or -1 (left on top)
+    const rub = Math.sin(elapsedSec * 14.5) * handRaise;
+
+    const topY = 0.032;
+    const botY = -0.022;
+    const rightY = botY + (topBlend * 0.5 + 0.5) * (topY - botY);
+    const leftY = topY - (topBlend * 0.5 + 0.5) * (topY - botY);
+
+    // Top hand glides briskly across the back of the lower hand; lower hand counters slightly
+    const rightIsTop = topBlend >= 0;
+    const rightSlide = rightIsTop ? rub * 0.055 : -rub * 0.016;
+    const leftSlide = rightIsTop ? -rub * 0.016 : rub * 0.055;
+
+    this._leftMitten.position.set(-0.028 + leftSlide * 0.75, leftY, leftSlide * 0.45);
+    this._leftMitten.rotation.set(0.28, -0.58, -0.18 + (rightIsTop ? 0 : rub * 0.14));
+
+    this._rightMitten.position.set(0.028 - rightSlide * 0.75, rightY, rightSlide * 0.45);
+    this._rightMitten.rotation.set(0.28, 0.58, 0.18 - (rightIsTop ? rub * 0.14 : 0));
   }
 
   _createFlashlightViewmodel() {

@@ -315,6 +315,40 @@ class AudioManager {
     noise.stop(now + duration + 0.02);
   }
 
+  /** Soft muffled wool-mitten rubbing sound while warming hands (Hold H) */
+  playHandRub() {
+    this.unlock();
+    if (!this._ctx || this._ctx.state !== 'running') return;
+    const now = this._ctx.currentTime;
+    const duration = 0.16;
+    const sampleCount = Math.floor(this._ctx.sampleRate * duration);
+    const buffer = this._ctx.createBuffer(1, sampleCount, this._ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+
+    for (let i = 0; i < sampleCount; i++) {
+      const env = Math.sin((i / sampleCount) * Math.PI);
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const noise = this._ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this._ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(520 + Math.random() * 140, now);
+    filter.Q.setValueAtTime(1.4, now);
+
+    const gain = this._ctx.createGain();
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this._sfxGain);
+    noise.start(now);
+    noise.stop(now + duration + 0.01);
+  }
+
   /** Soft wistful chime when recovering one of Wren's 4 memory items */
   playMemoryChime() {
     this.unlock();

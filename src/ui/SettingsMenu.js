@@ -211,6 +211,7 @@ export class SettingsMenu {
         interact: 'Interact',
         sprint: 'Run',
         flashlight: 'Flashlight',
+        warmHands: 'Warm Hands',
         pause: 'Pause',
       };
       kbGrid.innerHTML = Object.entries(current.keyBindings)

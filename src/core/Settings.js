@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = Object.freeze({
     interact: 'E',
     sprint: 'Shift',
     flashlight: 'F',
+    warmHands: 'H (Hold)',
     pause: 'Esc',
   },
 });

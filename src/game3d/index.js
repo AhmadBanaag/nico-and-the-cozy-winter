@@ -37,7 +37,7 @@ let elapsedSec = 0;
 function createLockHint(containerEl) {
   const el = document.createElement('div');
   el.className = 'psx-lock-hint';
-  el.textContent = 'Click to look  ·  WASD Move  ·  Shift Run  ·  F Flashlight  ·  Esc Pause';
+  el.textContent = 'Click to look  ·  WASD Move  ·  Shift Run  ·  F Flashlight  ·  H Warm Hands  ·  Esc Pause';
   containerEl.appendChild(el);
   return el;
 }
@@ -55,6 +55,19 @@ function loop(now) {
 
   if (!paused && player && forestWorld && psxRenderer) {
     elapsedSec += dt;
+
+    // Apply movement slowdown while warming hands + subtle cold shiver when freezing
+    if (survival) {
+      const shiver =
+        !survival.isWarmingHands && survival.warmth <= 0.34
+          ? Math.min(1, (0.34 - survival.warmth) / 0.28)
+          : 0;
+      player.setMovementConstraints({
+        speedMultiplier: survival.isWarmingHands ? 0.45 : 1.0,
+        shiverIntensity: shiver,
+      });
+    }
+
     player.update(dt);
 
     const playerState = player.getState();
@@ -71,13 +84,13 @@ function loop(now) {
       elapsedSec,
     );
 
-    // Subtle handheld flashlight sway synced with movement
-    if (psxRenderer.flashlightModel) {
-      const sway = player.isMoving ? Math.sin(elapsedSec * (player.isRunning ? 11 : 6.5)) : 0;
-      const swayAmp = player.isRunning ? 0.018 : 0.008;
-      psxRenderer.flashlightModel.position.y = -0.22 + sway * swayAmp;
-      psxRenderer.flashlightModel.position.x = 0.24 + Math.cos(elapsedSec * 3.2) * (swayAmp * 0.4);
-    }
+    // Animate flashlight dip/sway + floating PSX mittens alternating over-under rub
+    psxRenderer.updateWarmHands(
+      survival ? survival.handRaise : 0,
+      elapsedSec,
+      player.isMoving,
+      player.isRunning,
+    );
 
     psxRenderer.render(elapsedSec);
   } else if (psxRenderer) {
