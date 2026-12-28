@@ -329,17 +329,26 @@ export class PsxRenderer {
   }
 
   /**
-   * Animates the floating PSX mittens in an alternating over-under rub while holding [H],
-   * and dips the flashlight viewmodel & aim smoothly out of the way.
+   * Animates the floating PSX mittens (Hold [H]) and the hand-crank dynamo
+   * flashlight viewmodel (Hold [R]).
    */
-  updateWarmHands(handRaise, elapsedSec, isMoving, isRunning) {
-    // 1. Flashlight viewmodel sway + dip when warming hands
+  updateWarmHands(handRaise, elapsedSec, isMoving, isRunning, crankRaise = 0) {
+    // 1. Flashlight viewmodel sway, dip (Hold H), or raise & dynamo crank (Hold R)
     if (this.flashlightModel) {
       const sway = isMoving ? Math.sin(elapsedSec * (isRunning ? 11 : 6.5)) : 0;
       const swayAmp = isRunning ? 0.018 : 0.008;
-      this.flashlightModel.position.y = -0.22 + sway * swayAmp - handRaise * 0.24;
-      this.flashlightModel.position.x = 0.24 + Math.cos(elapsedSec * 3.2) * (swayAmp * 0.4) + handRaise * 0.08;
-      this.flashlightModel.rotation.x = 0.06 - handRaise * 0.75;
+      const crankJolt = crankRaise > 0.05 ? Math.sin(elapsedSec * 22.0) * 0.006 * crankRaise : 0;
+      this.flashlightModel.position.y = -0.22 + sway * swayAmp - handRaise * 0.24 + crankRaise * 0.06 + crankJolt;
+      this.flashlightModel.position.x = 0.24 + Math.cos(elapsedSec * 3.2) * (swayAmp * 0.4) + handRaise * 0.08 - crankRaise * 0.07;
+      this.flashlightModel.rotation.x = 0.06 - handRaise * 0.75 + crankRaise * 0.14;
+      this.flashlightModel.rotation.y = 0.12 + crankRaise * 0.36;
+      this.flashlightModel.rotation.z = crankRaise * 0.22 + crankJolt * 4.0;
+
+      if (this._crankPivot) {
+        if (crankRaise > 0.05) {
+          this._crankPivot.rotation.x -= 0.32 * crankRaise;
+        }
+      }
     }
 
     // Dip flashlight aim downward slightly while rubbing hands
@@ -394,6 +403,19 @@ export class PsxRenderer {
     head.rotation.x = Math.PI * 0.5;
     head.position.z = -0.15;
     group.add(head);
+
+    // Side dynamo hand-crank lever (spins visibly when holding [R])
+    const crankMat = this.createPsxMaterial({ color: 0x626b7a, flatShading: true });
+    const crankPivot = new THREE.Group();
+    crankPivot.position.set(-0.036, 0.0, 0.02);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.010, 0.055, 0.012), crankMat);
+    arm.position.set(-0.006, 0.024, 0);
+    const knob = new THREE.Mesh(new THREE.CylinderGeometry(0.008, 0.008, 0.028, 5), headMat);
+    knob.rotation.z = Math.PI * 0.5;
+    knob.position.set(-0.022, 0.048, 0);
+    crankPivot.add(arm, knob);
+    group.add(crankPivot);
+    this._crankPivot = crankPivot;
 
     group.position.set(0.24, -0.22, -0.36);
     group.rotation.set(0.06, 0.12, 0);

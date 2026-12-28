@@ -51,7 +51,7 @@ let elapsedSec = 0;
 function createLockHint(containerEl) {
   const el = document.createElement('div');
   el.className = 'psx-lock-hint';
-  el.textContent = 'Click to look  ·  WASD Move  ·  Shift Run  ·  F Flashlight  ·  H Warm Hands  ·  Esc Pause';
+  el.textContent = 'Click to look  ·  WASD Move  ·  Shift Run  ·  F Light  ·  R Crank  ·  H Warm  ·  Esc Pause';
   containerEl.appendChild(el);
   return el;
 }
@@ -217,6 +217,7 @@ function loop(now) {
           : 0;
       let speedMult = 1.0;
       if (survival.isWarmingHands) speedMult *= 0.45;
+      if (survival.isCranking) speedMult *= 0.68;
       if (finalChase?.inDeepSnow) speedMult *= 0.48;
 
       player.setMovementConstraints({
@@ -269,6 +270,7 @@ function loop(now) {
       elapsedSec,
       player.isMoving,
       player.isRunning,
+      survival ? survival.crankRaise : 0,
     );
 
     psxRenderer.render(elapsedSec);

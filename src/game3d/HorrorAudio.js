@@ -133,6 +133,11 @@ export class HorrorAudio {
     this.interactions.playHandRub();
   }
 
+  playDynamoCrank(chargeRatio) {
+    if (this._paused) return;
+    this.interactions.playDynamoCrank(chargeRatio);
+  }
+
   // --- Monster Presence, Movement & 5-Beat Grab Delegation ---
   playMonsterFootstep(worldPos, playerPos, isChasing = false) {
     this.monster.playMonsterFootstep(worldPos, playerPos, isChasing);

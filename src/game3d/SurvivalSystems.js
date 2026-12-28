@@ -17,11 +17,15 @@ export class SurvivalSystems {
     this._psx = psxRenderer;
     this._audio = horrorAudio;
 
-    // Flashlight state
+    // Flashlight state (hand-crank dynamo: Hold [R] to recharge, never abruptly shuts off!)
     this.flashlightOn = true;
     this.flashlightForcedOff = false;
     this.battery = 1.0;
     this.currentBeamFactor = 1.0;
+    this.isCranking = false;
+    this.crankRaise = 0.0;
+    this._crankSfxTimer = 0.0;
+    this._dimHintShown = false;
 
     // Warmth & Hold [H] Hand-Warming state
     this.warmth = 1.0;
@@ -73,11 +77,13 @@ export class SurvivalSystems {
     this._enabled = enabled;
     if (!enabled) {
       this.isWarmingHands = false;
+      this.isCranking = false;
     }
   }
 
   _onBlur() {
     this.isWarmingHands = false;
+    this.isCranking = false;
   }
 
   _onKeyDown(e) {
@@ -86,26 +92,24 @@ export class SurvivalSystems {
       this.toggleFlashlight();
     } else if (e.code === 'KeyH') {
       this.isWarmingHands = true;
+      this.isCranking = false;
+    } else if (e.code === 'KeyR' && !this.flashlightForcedOff) {
+      this.isCranking = true;
+      this.isWarmingHands = false;
     }
   }
 
   _onKeyUp(e) {
     if (e.code === 'KeyH') {
       this.isWarmingHands = false;
+    } else if (e.code === 'KeyR') {
+      this.isCranking = false;
     }
   }
 
   toggleFlashlight() {
     if (this.flashlightForcedOff) {
       this._audio?.playFlashlightClick(false);
-      return;
-    }
-    if (!this.flashlightOn && this.battery <= 0.05) {
-      this._audio?.playFlashlightClick(false);
-      eventBus.emit('hud3d:dialogue', {
-        text: 'The battery is too cold...',
-        durationMs: 2600,
-      });
       return;
     }
 
@@ -132,8 +136,10 @@ export class SurvivalSystems {
 
   getState() {
     return {
-      flashlightOn: this.flashlightOn && !this.flashlightForcedOff && this.battery > 0.01,
+      flashlightOn: this.flashlightOn && !this.flashlightForcedOff,
       battery: this.battery,
+      isCranking: this.isCranking,
+      crankRaise: this.crankRaise,
       warmth: this.warmth,
       isWarmingHands: this.isWarmingHands,
       handRaise: this.handRaise,
@@ -170,6 +176,20 @@ export class SurvivalSystems {
       shifted: true,
     });
     eventBus.emit('cabin:shifted', { cabinPos: { ...this.cabinPos }, shiftsRemaining: this._shiftsRemaining });
+
+    // Unsettling 8-bit monologue reacting to the shifting cabin distance
+    const shiftLines = {
+      2: 'Wait... why does the cabin feel farther away?',
+      1: 'I was just right there... the forest is moving it.',
+      0: "No... stop moving. I'm almost there.",
+    };
+    const line = shiftLines[this._shiftsRemaining];
+    if (line) {
+      eventBus.emit('hud3d:dialogue', {
+        text: line,
+        durationMs: 4600,
+      });
+    }
   }
 
   update(dt, playerState, elapsedSec) {
@@ -224,30 +244,50 @@ export class SurvivalSystems {
       this._rubSfxTimer = 0.08;
     }
 
-    // 3. Flashlight cold drain & intensity (dims slightly when dipped for hand-warming)
-    if (this.flashlightOn && !this.flashlightForcedOff) {
-      this.battery = Math.max(0, this.battery - dt * 0.012);
-      if (this.battery <= 0.001) {
-        this.flashlightOn = false;
-        this._audio?.playFlashlightClick(false);
-        eventBus.emit('hud3d:dialogue', {
-          text: 'The flashlight died in the cold.',
-          durationMs: 3200,
-        });
+    // 3. Hand-Crank Dynamo Flashlight (Hold [R]): dims gently in the cold, NEVER shuts off abruptly!
+    const crankingNow = this.isCranking && !this.flashlightForcedOff;
+    if (crankingNow) {
+      this.crankRaise = Math.min(1, this.crankRaise + dt * 6.0);
+      this.battery = Math.min(1.0, this.battery + dt * 0.34);
+      this._crankSfxTimer -= dt;
+      if (this.crankRaise > 0.35 && this._crankSfxTimer <= 0) {
+        this._audio?.playDynamoCrank(this.battery);
+        this._crankSfxTimer = 0.21;
       }
-    } else if (!this.flashlightForcedOff) {
-      this.battery = Math.min(1.0, this.battery + dt * 0.022);
+      if (this.battery > 0.65) {
+        this._dimHintShown = false;
+      }
+    } else {
+      this.crankRaise = Math.max(0, this.crankRaise - dt * 5.5);
+      this._crankSfxTimer = 0.05;
+
+      if (this.flashlightOn && !this.flashlightForcedOff) {
+        // Gentle cold drain down to a weak emergency glow floor (0.18) — never cuts to pitch-black!
+        this.battery = Math.max(0.18, this.battery - dt * 0.0055);
+        if (this.battery <= 0.35 && !this._dimHintShown) {
+          this._dimHintShown = true;
+          eventBus.emit('hud3d:dialogue', {
+            text: 'The flashlight is dimming... Hold [R] to crank it.',
+            durationMs: 4600,
+          });
+        }
+      } else if (!this.flashlightForcedOff) {
+        this.battery = Math.min(1.0, this.battery + dt * 0.015);
+      }
     }
 
-    const lightIsActive = this.flashlightOn && !this.flashlightForcedOff && this.battery > 0.001;
+    const lightIsActive = this.flashlightOn && !this.flashlightForcedOff;
     let beamFactor = 0;
     if (this._psx?.flashlight) {
       if (lightIsActive) {
         beamFactor = 1.0 - this.handRaise * 0.42;
-        if (this.battery < 0.28) {
-          const lowRatio = this.battery / 0.28;
-          const flicker = Math.sin(elapsedSec * 37.0) * Math.sin(elapsedSec * 19.0) > 0.55 ? 0.35 : 1.0;
-          beamFactor *= (0.35 + 0.65 * lowRatio) * flicker;
+        if (this.battery < 0.38) {
+          const lowRatio = Math.max(0, (this.battery - 0.18) / 0.20);
+          const flicker =
+            !crankingNow && Math.sin(elapsedSec * 31.0) * Math.sin(elapsedSec * 17.0) > 0.72
+              ? 0.68
+              : 1.0;
+          beamFactor *= (0.34 + 0.66 * lowRatio) * flicker;
         }
         this._psx.flashlight.intensity = BASE_FLASHLIGHT_INTENSITY * beamFactor;
         if (this._psx.flashlightSpill) {
@@ -319,6 +359,9 @@ export class SurvivalSystems {
     this.flashlightOn = true;
     this.flashlightForcedOff = false;
     this.battery = 1.0;
+    this.isCranking = false;
+    this.crankRaise = 0.0;
+    this._dimHintShown = false;
     this.warmth = 1.0;
     this.isWarmingHands = false;
     this.handRaise = 0.0;

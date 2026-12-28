@@ -367,4 +367,66 @@ export class InteractionAudio {
     src.start(now);
     src.stop(now + dur + 0.02);
   }
+
+  /**
+   * Mechanical dynamo flashlight hand-crank Foley (Hold [R]):
+   * Tactile ratchet clicks + rising internal gear whir scaled by charge level (0..1).
+   */
+  playDynamoCrank(chargeRatio = 0.5) {
+    const ctx = audioManager.getContext();
+    const outBus = audioManager.getBus('player');
+    if (!ctx || !outBus || ctx.state !== 'running') return;
+
+    const now = ctx.currentTime;
+    const dur = 0.19;
+
+    // 1. Internal dynamo gear whir (pitch rises subtly as battery nears full)
+    const whirOsc = ctx.createOscillator();
+    const whirFilter = ctx.createBiquadFilter();
+    const whirGain = ctx.createGain();
+    const baseFreq = 195 + chargeRatio * 135;
+    whirOsc.type = 'sawtooth';
+    whirOsc.frequency.setValueAtTime(baseFreq * 0.92, now);
+    whirOsc.frequency.linearRampToValueAtTime(baseFreq * 1.12, now + dur);
+
+    whirFilter.type = 'bandpass';
+    whirFilter.frequency.value = 680 + chargeRatio * 340;
+    whirFilter.Q.value = 2.8;
+
+    whirGain.gain.setValueAtTime(0.001, now);
+    whirGain.gain.linearRampToValueAtTime(0.11, now + 0.03);
+    whirGain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+
+    whirOsc.connect(whirFilter);
+    whirFilter.connect(whirGain);
+    whirGain.connect(outBus);
+    whirOsc.start(now);
+    whirOsc.stop(now + dur + 0.01);
+
+    // 2. Crisp plastic/metal ratchet ticks (3 rapid clicks per crank turn)
+    [0.01, 0.075, 0.14].forEach((offset) => {
+      const t0 = now + offset;
+      const len = Math.floor(ctx.sampleRate * 0.016);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        data[i] = (Math.random() * 2 - 1) * Math.exp(-(i / ctx.sampleRate) * 340);
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.value = 2150 + Math.random() * 350;
+      bp.Q.value = 2.2;
+
+      const g = ctx.createGain();
+      g.gain.value = 0.24;
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(outBus);
+      src.start(t0);
+    });
+  }
 }

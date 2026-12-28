@@ -365,9 +365,11 @@ export class StalkerAI {
         moveSpeed = 3.1;
       }
     } else if (this.stage === 2) {
-      // Stage 2 — The Listener: Blind, hunts by sound
+      // Stage 2 — The Listener: Blind, hunts by sound (running, brisk movement, or noisy dynamo cranking)
       if (playerState.isRunning) {
         moveSpeed = 4.7;
+      } else if (survivalState.isCranking) {
+        moveSpeed = 2.15;
       } else if (playerState.movementSpeed > 1.8) {
         moveSpeed = 1.65;
       } else if (playerState.isMoving) {
