@@ -258,6 +258,83 @@ class AudioManager {
       this._windGain = null;
     }
   }
+
+  /** Crisp mechanical switch click for toggling the flashlight */
+  playFlashlightClick(turningOn = true) {
+    this.unlock();
+    if (!this._ctx || this._ctx.state !== 'running') return;
+    const now = this._ctx.currentTime;
+
+    const osc = this._ctx.createOscillator();
+    const gain = this._ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(turningOn ? 1150 : 820, now);
+    osc.frequency.exponentialRampToValueAtTime(turningOn ? 520 : 320, now + 0.035);
+
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.04);
+
+    osc.connect(gain);
+    gain.connect(this._sfxGain);
+    osc.start(now);
+    osc.stop(now + 0.045);
+  }
+
+  /** Cold heavy breathing sound scaled by chill intensity (0..1) */
+  playBreath(intensity = 0.5) {
+    this.unlock();
+    if (!this._ctx || this._ctx.state !== 'running') return;
+    const now = this._ctx.currentTime;
+    const duration = 0.55 + intensity * 0.25;
+    const sampleCount = Math.floor(this._ctx.sampleRate * duration);
+    const buffer = this._ctx.createBuffer(1, sampleCount, this._ctx.sampleRate);
+    const data = buffer.getChannelData(0);
+
+    for (let i = 0; i < sampleCount; i++) {
+      const t = i / sampleCount;
+      const env = Math.sin(t * Math.PI) ** 1.6;
+      data[i] = (Math.random() * 2 - 1) * env;
+    }
+
+    const noise = this._ctx.createBufferSource();
+    noise.buffer = buffer;
+
+    const filter = this._ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(620 + intensity * 260, now);
+    filter.Q.setValueAtTime(2.4, now);
+
+    const gain = this._ctx.createGain();
+    gain.gain.setValueAtTime(0.06 + intensity * 0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(this._sfxGain);
+    noise.start(now);
+    noise.stop(now + duration + 0.02);
+  }
+
+  /** Soft wistful chime when recovering one of Wren's 4 memory items */
+  playMemoryChime() {
+    this.unlock();
+    if (!this._ctx || this._ctx.state !== 'running') return;
+    const now = this._ctx.currentTime;
+    [523.25, 659.25, 783.99].forEach((freq, idx) => {
+      const osc = this._ctx.createOscillator();
+      const gain = this._ctx.createGain();
+      osc.type = 'sine';
+      const t0 = now + idx * 0.12;
+      osc.frequency.setValueAtTime(freq, t0);
+      gain.gain.setValueAtTime(0.001, t0);
+      gain.gain.linearRampToValueAtTime(0.22, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.001, t0 + 0.85);
+      osc.connect(gain);
+      gain.connect(this._sfxGain);
+      osc.start(t0);
+      osc.stop(t0 + 0.9);
+    });
+  }
 }
 
 export const audioManager = new AudioManager();

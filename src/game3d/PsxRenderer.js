@@ -182,27 +182,32 @@ export class PsxRenderer {
   }
 
   _setupLighting() {
-    // Faint cold night ambient so nearby pine silhouettes are barely readable in the fog
-    const ambient = new THREE.AmbientLight(0x1b2740, 0.55);
+    // Minimal cold night ambient so sides/behind stay dark outside the flashlight beam
+    const ambient = new THREE.AmbientLight(0x131d30, 0.34);
     this.scene.add(ambient);
 
-    const hemi = new THREE.HemisphereLight(0x223252, 0x0a0f1a, 0.42);
+    const hemi = new THREE.HemisphereLight(0x182540, 0x070b14, 0.24);
     this.scene.add(hemi);
 
-    // Camera-mounted handheld flashlight calibrated for Three.js r174 physically-based units
-    // Aimed slightly downward to illuminate the pixelated snow ground & pine trunks ahead
-    this.flashlight = new THREE.SpotLight(0xfff2de, 28.0, 34, Math.PI * 0.28, 0.65, 1.05);
-    this.flashlight.position.set(0.18, -0.14, 0.05);
+    // Real handheld flashlight: tight, focused circular inner beam aimed straight ahead
+    this.flashlight = new THREE.SpotLight(0xfff3df, 54.0, 38, Math.PI * 0.145, 0.30, 1.15);
+    this.flashlight.position.set(0.16, -0.14, -0.05);
 
     this.flashlightTarget = new THREE.Object3D();
-    this.flashlightTarget.position.set(0, -1.25, -10);
+    this.flashlightTarget.position.set(0, -0.22, -12);
     this.camera.add(this.flashlight);
     this.camera.add(this.flashlightTarget);
     this.flashlight.target = this.flashlightTarget;
 
-    // Subtle close-range snow bounce light near the player's feet
-    this.nearFill = new THREE.PointLight(0xaec2de, 2.2, 8.5, 1.4);
-    this.nearFill.position.set(0, -0.2, -1.2);
+    // Subtle soft outer optic spill ring (like a real flashlight lens) — NOT a 360° player halo
+    this.flashlightSpill = new THREE.SpotLight(0xd8e4f8, 9.5, 22, Math.PI * 0.25, 0.85, 1.35);
+    this.flashlightSpill.position.set(0.16, -0.14, -0.05);
+    this.flashlightSpill.target = this.flashlightTarget;
+    this.camera.add(this.flashlightSpill);
+
+    // Keep tiny nearFill reference for compatibility (effectively off so no 360° halo around player)
+    this.nearFill = new THREE.PointLight(0x8aa2c4, 0.0, 4.0, 2.0);
+    this.nearFill.position.set(0, -0.2, -0.5);
     this.camera.add(this.nearFill);
 
     // Low-poly handheld flashlight viewmodel in lower-right corner
@@ -231,12 +236,15 @@ export class PsxRenderer {
 
   /**
    * Reusable PSX material helper.
-   * Applies screen-space vertex jitter and subtle affine texture distortion
-   * while remaining fully compatible with Three.js lighting and FogExp2.
+   * Uses matte per-pixel MeshPhongMaterial (zero specular gloss) so the
+   * flashlight projects a crisp circular beam onto snow & trees while still
+   * applying screen-space vertex jitter, subtle affine UV warp, and FogExp2.
    */
   createPsxMaterial(params = {}) {
-    const mat = new THREE.MeshLambertMaterial({
+    const mat = new THREE.MeshPhongMaterial({
       flatShading: true,
+      shininess: 0,
+      specular: 0x000000,
       ...params,
     });
 

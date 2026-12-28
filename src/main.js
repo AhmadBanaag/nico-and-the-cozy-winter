@@ -1,6 +1,7 @@
 import './ui/styles/tokens.css';
 import './ui/styles/wooden-ui.css';
 import './ui/styles/hud2d.css';
+import './ui/styles/hud3d.css';
 
 import { uiState } from './core/UIStateManager.js';
 import { SnowSystem } from './ui/SnowSystem.js';
@@ -8,6 +9,7 @@ import { MainMenu } from './ui/MainMenu.js';
 import { SettingsMenu } from './ui/SettingsMenu.js';
 import { PauseMenu } from './ui/PauseMenu.js';
 import { Hud2D } from './ui/Hud2D.js';
+import { Hud3D } from './ui/Hud3D.js';
 import { ExitScreen } from './ui/ExitScreen.js';
 import { start2D, pause2D, resume2D, stop2D } from './game2d/index.js';
 import { start3D, pause3D, resume3D, stop3D } from './game3d/index.js';
@@ -23,6 +25,7 @@ function bootstrap() {
   const settingsMenu = new SettingsMenu(uiLayer);
   const pauseMenu = new PauseMenu(uiLayer);
   const hud2d = new Hud2D(uiLayer);
+  const hud3d = new Hud3D(uiLayer);
   const exitScreen = new ExitScreen(uiLayer);
 
   uiState.registerScreens({
@@ -31,6 +34,7 @@ function bootstrap() {
     settingsMenu,
     pauseMenu,
     hud2d,
+    hud3d,
     exitScreen,
   });
 

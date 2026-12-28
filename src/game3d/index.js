@@ -1,21 +1,32 @@
 import { PsxRenderer } from './PsxRenderer.js';
 import { ForestWorld } from './ForestWorld.js';
 import { PlayerController } from './PlayerController.js';
+import { SurvivalSystems } from './SurvivalSystems.js';
+import { Footprints } from './Footprints.js';
+import { Collectibles } from './Collectibles.js';
 import { audioManager } from '../core/AudioManager.js';
 import { eventBus } from '../core/EventBus.js';
 
 /**
- * 3D PSX Forest Session Controller (Phase 3 Foundation).
+ * 3D PSX Forest Session Controller (Phases 3 & 4).
  *
- * Orchestrates a single active instance of PsxRenderer, ForestWorld, and
- * PlayerController so opening Pause / Settings never recreates the scene
- * and returning to Main Menu disposes all WebGL resources cleanly.
+ * Orchestrates a single active instance of:
+ *  - PsxRenderer (low-res PS1 pipeline + flashlight)
+ *  - ForestWorld (endless looping pines + subtle shifts)
+ *  - PlayerController (Pointer Lock, walk/run, head-bob, tree collision)
+ *  - SurvivalSystems (flashlight cold drain, warmth/frost/breath, hidden cabin distance)
+ *  - Footprints (fading snow prints + creepy second set)
+ *  - Collectibles (4 optional memory items)
  */
 
 let psxRenderer = null;
 let forestWorld = null;
 let player = null;
+let survival = null;
+let footprints = null;
+let collectibles = null;
 let lockHintEl = null;
+let introHintTimer = null;
 
 let rafId = null;
 let running = false;
@@ -26,7 +37,7 @@ let elapsedSec = 0;
 function createLockHint(containerEl) {
   const el = document.createElement('div');
   el.className = 'psx-lock-hint';
-  el.textContent = 'Click anywhere to look around  ·  WASD Move  ·  Shift Run  ·  Esc Pause';
+  el.textContent = 'Click to look  ·  WASD Move  ·  Shift Run  ·  F Flashlight  ·  Esc Pause';
   containerEl.appendChild(el);
   return el;
 }
@@ -45,11 +56,18 @@ function loop(now) {
   if (!paused && player && forestWorld && psxRenderer) {
     elapsedSec += dt;
     player.update(dt);
-    forestWorld.update(
-      player.position.x,
-      player.position.z,
-      player.getForwardDirection(),
-      dt,
+
+    const playerState = player.getState();
+    const forwardDir = player.getForwardDirection();
+
+    forestWorld.update(player.position.x, player.position.z, forwardDir, dt);
+    survival?.update(dt, playerState, elapsedSec);
+    footprints?.update(dt);
+    collectibles?.update(
+      player.position,
+      forwardDir,
+      survival ? survival.cabinDistance : 1.0,
+      elapsedSec,
     );
 
     // Subtle handheld flashlight sway synced with movement
@@ -62,7 +80,6 @@ function loop(now) {
 
     psxRenderer.render(elapsedSec);
   } else if (psxRenderer) {
-    // Keep frozen frame rendered cleanly behind Pause / Settings
     psxRenderer.render(elapsedSec);
   }
 
@@ -70,7 +87,6 @@ function loop(now) {
 }
 
 export function start3D(containerEl, { onUnexpectedUnlock } = {}) {
-  // Prevent duplicate game instances
   stop3D();
 
   psxRenderer = new PsxRenderer(containerEl, {
@@ -88,9 +104,14 @@ export function start3D(containerEl, { onUnexpectedUnlock } = {}) {
     enableEnvironmentalShifts: true,
   });
 
+  survival = new SurvivalSystems(psxRenderer);
+  footprints = new Footprints(psxRenderer);
+  collectibles = new Collectibles(psxRenderer);
+
   player = new PlayerController(psxRenderer.camera, psxRenderer.canvas, forestWorld, {
     onStep: (isRunning) => {
       audioManager.playSnowStep(isRunning);
+      footprints?.addPlayerStep(player.position, player.rotation.y);
       eventBus.emit('player:step', { isRunning, position: player.position.clone() });
     },
     onLockChange: () => {
@@ -109,9 +130,20 @@ export function start3D(containerEl, { onUnexpectedUnlock } = {}) {
   lastTime = performance.now();
 
   player.setEnabled(true);
+  survival.setEnabled(true);
+  collectibles.setEnabled(true);
   audioManager.startForestWind();
 
-  // Render first frame immediately before fade-in completes
+  // Opening Day 5 8-bit hint dialogue shortly after fade-in
+  introHintTimer = window.setTimeout(() => {
+    if (running && !paused) {
+      eventBus.emit('hud3d:dialogue', {
+        text: "It's freezing... Find the cabin. [F] Flashlight.",
+        durationMs: 4800,
+      });
+    }
+  }, 650);
+
   psxRenderer.render(0);
   updateLockHint();
 
@@ -123,6 +155,8 @@ export function pause3D() {
   paused = true;
   player?.setEnabled(false);
   player?.releaseLock();
+  survival?.setEnabled(false);
+  collectibles?.setEnabled(false);
   audioManager.setForestWindMuted(true);
   updateLockHint();
 }
@@ -133,6 +167,8 @@ export function resume3D() {
   lastTime = performance.now();
   player?.setEnabled(true);
   player?.requestLock();
+  survival?.setEnabled(true);
+  collectibles?.setEnabled(true);
   audioManager.setForestWindMuted(false);
   updateLockHint();
 }
@@ -141,6 +177,11 @@ export function stop3D() {
   running = false;
   paused = false;
 
+  if (introHintTimer) {
+    window.clearTimeout(introHintTimer);
+    introHintTimer = null;
+  }
+
   if (rafId) {
     cancelAnimationFrame(rafId);
     rafId = null;
@@ -148,6 +189,9 @@ export function stop3D() {
 
   audioManager.stopForestWind();
 
+  collectibles?.dispose();
+  footprints?.dispose();
+  survival?.dispose();
   player?.dispose();
   forestWorld?.dispose();
   psxRenderer?.dispose();
@@ -156,6 +200,9 @@ export function stop3D() {
     lockHintEl.parentElement.removeChild(lockHintEl);
   }
 
+  collectibles = null;
+  footprints = null;
+  survival = null;
   player = null;
   forestWorld = null;
   psxRenderer = null;
@@ -164,6 +211,10 @@ export function stop3D() {
 
 export function getPlayerState() {
   return player ? player.getState() : null;
+}
+
+export function getSurvivalState() {
+  return survival ? survival.getState() : null;
 }
 
 export function getPsxRenderer() {

@@ -71,20 +71,21 @@ class UIStateManager {
   }
 
   _syncVisibility() {
-    const { mainMenu, settingsMenu, pauseMenu, hud2d, exitScreen, snow } = this._screens;
+    const { mainMenu, settingsMenu, pauseMenu, hud2d, hud3d, exitScreen, snow } = this._screens;
 
     mainMenu?.setVisible(this._state === UIState.MAIN_MENU);
     settingsMenu?.setVisible(this._state === UIState.SETTINGS);
     pauseMenu?.setVisible(this._state === UIState.PAUSED);
     exitScreen?.setVisible(this._state === UIState.EXITED);
 
-    // Per GDD: 2D HUD only appears during 2D gameplay; 3D PSX forest has no map/health bar
+    // Per GDD: 2D HUD only appears during 2D gameplay; 3D PSX forest uses diegetic frost + 8-bit dialogue only
     const inGameplaySession =
       this._state === UIState.PLAYING ||
       this._state === UIState.PAUSED ||
       (this._state === UIState.SETTINGS && this._settingsReturnState === UIState.PAUSED);
 
     hud2d?.setVisible(this._activeMode === '2d' && inGameplaySession);
+    hud3d?.setVisible(this._activeMode === '3d' && inGameplaySession);
 
     const showMenuBackdrop =
       this._state === UIState.MAIN_MENU ||
