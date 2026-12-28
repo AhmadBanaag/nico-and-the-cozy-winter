@@ -1,10 +1,23 @@
-# Nico and the Cozy Winter (web)
+# Nico and the Cozy Winter
 
-The browser version uses Three.js for the 2D yard and keeps the existing SVG artwork.
+A small, playable Three.js winter-yard game for the browser. Help Nico through five cozy winter days in a snowy nighttime clearing, with pixel-styled scenery, animated characters, falling snow, warm cabin lights, and ambient audio.
 
-## Run it
+## How to play
 
-With Node.js installed, run `node serve.mjs` from this folder, then open `http://127.0.0.1:4173`.
-The browser loads Three.js from jsDelivr, so it needs an internet connection.
+- Move around the yard with **WASD** or the **arrow keys**.
+- Press **E** near an object to interact. Gather firewood, visit the rabbit, prepare soup, tend the fireplace, and complete the day's other chores as they unlock.
+- Fishing is available at the pond. It is optional on most days and becomes a chore on the day it appears in the task list. Watch for a bite and press **E** at the right time to reel in.
+- Keep Nico warm near the soup or fireplace. If he gets too cold, press **R** to restart the day.
+- Use the fullscreen button in the top bar, or press **F11** in your browser.
 
-Move with **WASD** or the arrow keys, press **E** near an object, and use **R** to restart a day after Nico gets too cold. Use **F11** or the fullscreen button to toggle fullscreen.
+The chores change as the days progress. The HUD shows the current day and time, Nico's cold level, the active chores, and collected wood and fish.
+
+## Run locally
+
+Install [Node.js](https://nodejs.org/) if needed, then run this from the project folder:
+
+```sh
+node serve.mjs
+```
+
+Open <http://127.0.0.1:4173> in a browser. Three.js is loaded from jsDelivr, so the browser needs an internet connection.
