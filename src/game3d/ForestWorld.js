@@ -535,6 +535,11 @@ export class ForestWorld {
     const snappedGroundZ = Math.floor(playerZ / SNOW_TILE_SIZE) * SNOW_TILE_SIZE;
     this._groundMesh.position.set(snappedGroundX, 0, snappedGroundZ);
 
+    // Keep distant moon & stars anchored around the player's horizontal position
+    if (this._skyGroup) {
+      this._skyGroup.position.set(playerX, 0, playerZ);
+    }
+
     // Update drifting 3D snow particles centered around the player
     if (this._snowPoints && dt > 0) {
       this._snowPoints.position.set(playerX, 0, playerZ);
@@ -670,6 +675,9 @@ export class ForestWorld {
     }
     if (this._snowPoints) {
       this._scene.remove(this._snowPoints);
+    }
+    if (this._skyGroup) {
+      this._scene.remove(this._skyGroup);
     }
     for (const geo of this._sharedGeometries) geo.dispose();
     for (const mat of this._sharedMaterials) mat.dispose();
