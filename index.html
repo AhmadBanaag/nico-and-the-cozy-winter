@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#0b1230" />
+    <title>Nico and the Cozy Winter</title>
+    <link rel="stylesheet" href="/src/style.css" />
+    <script type="importmap">
+      { "imports": { "three": "https://cdn.jsdelivr.net/npm/three@0.181.2/build/three.module.js" } }
+    </script>
+  </head>
+  <body>
+    <main id="game" aria-label="Nico and the Cozy Winter game">
+      <canvas id="world"></canvas>
+      <div id="night-tint" aria-hidden="true"></div>
+      <div id="cabin-glow" class="scene-glow" aria-hidden="true"></div>
+      <div id="fire-glow" class="scene-glow" aria-hidden="true"></div>
+      <section class="hud-panel day-panel">
+        <div id="day-time" class="day-time">DAY 1 · 7:15 PM</div>
+        <div id="cold-label" class="cold-label">CHILLY 20%</div>
+        <div class="cold-track"><div id="cold-fill"></div></div>
+      </section>
+      <section class="hud-panel chores-panel">
+        <div class="panel-title">TODAY'S COZY CHORES</div>
+        <div id="current-goal" class="current-goal"></div>
+        <div id="wood-goal" class="wood-goal"></div>
+        <div id="task-list" class="task-list"></div>
+      </section>
+      <section class="hud-panel inventory-panel">
+        <img src="/assets/2d/sprites/firewood.svg" alt="" />
+        <span id="inventory">WOOD 0/5 · FISH 0</span>
+      </section>
+      <div id="prompt" class="prompt"></div>
+      <div class="top-actions">
+        <button id="fullscreen" type="button" title="Toggle fullscreen">⛶</button>
+      </div>
+      <div id="day-fade" class="day-fade" aria-hidden="true"></div>
+      <div id="result" class="result hidden"></div>
+      <div id="load-error" class="load-error hidden"></div>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

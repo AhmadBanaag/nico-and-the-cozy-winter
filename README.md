@@ -1,4 +1,4 @@
-# Nico and the Cozy Winter
+﻿# Nico and the Cozy Winter
 
 A small, playable Three.js winter-yard game for the browser. Help Nico through five cozy winter days in a snowy nighttime clearing, with pixel-styled scenery, animated characters, falling snow, warm cabin lights, and ambient audio.
 
@@ -20,4 +20,4 @@ Install [Node.js](https://nodejs.org/) if needed, then run this from the project
 node serve.mjs
 ```
 
-Open <http://127.0.0.1:4173> in a browser. Three.js is loaded from jsDelivr, so the browser needs an internet connection.
+Open <http://127.0.0.1:4173> in a browser. Three.js loads from jsDelivr, so the browser needs an internet connection.
