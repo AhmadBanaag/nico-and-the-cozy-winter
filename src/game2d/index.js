@@ -198,14 +198,16 @@ function create2DSession(containerEl) {
         <img src="/assets/2d/sprites/firewood.png" alt="Firewood" />
         <span id="inventory" class="inv-count">0</span>
       </div>
-      <div class="inv-slot">
-        <span id="fish-count" class="inv-fish"></span>
+      <div class="inv-slot" id="fish-slot">
+        <img id="fish-icon" src="/assets/2d/sprites/fish.png" alt="Fish" class="hidden" />
+        <span id="fish-count" class="inv-count"></span>
       </div>
       <div class="inv-slot"></div>
       <div class="inv-slot"></div>
       <div class="inv-slot"></div>
     </section>
     <div id="prompt" class="prompt"></div>
+    <div class="crt-hud-scanlines" aria-hidden="true"></div>
     <div id="day-fade" class="day-fade" aria-hidden="true"></div>
     <div id="result" class="result hidden"></div>
     <div id="load-error" class="load-error hidden"></div>
@@ -223,6 +225,7 @@ function create2DSession(containerEl) {
     woodGoal: rootEl.querySelector('#wood-goal'),
     tasks: rootEl.querySelector('#task-list'),
     inventory: rootEl.querySelector('#inventory'),
+    fishIcon: rootEl.querySelector('#fish-icon'),
     fishCount: rootEl.querySelector('#fish-count'),
     prompt: rootEl.querySelector('#prompt'),
     result: rootEl.querySelector('#result'),
@@ -290,11 +293,108 @@ function create2DSession(containerEl) {
   renderer.setClearColor(0x0c1435, 1);
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const initialBounds = el.canvas.getBoundingClientRect();
-  renderer.setSize(
-    Math.max(1, Math.round(initialBounds.width * PIXEL_SCALE)),
-    Math.max(1, Math.round(initialBounds.height * PIXEL_SCALE)),
-    false,
-  );
+  const initW = Math.max(1, Math.round(initialBounds.width * PIXEL_SCALE));
+  const initH = Math.max(1, Math.round(initialBounds.height * PIXEL_SCALE));
+  renderer.setSize(initW, initH, false);
+
+  // Offscreen RenderTarget + Cylindrical CRT & Escalating VHS Post-Process Pass
+  const rt = new THREE.WebGLRenderTarget(initW, initH, {
+    minFilter: THREE.LinearFilter,
+    magFilter: THREE.LinearFilter,
+    format: THREE.RGBAFormat,
+  });
+  const crtScene = new THREE.Scene();
+  const crtCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+  const crtUniforms = {
+    uTex: { value: rt.texture },
+    uTime: { value: 0 },
+    uCyl: { value: 0.14 },  // Preset 1: Subtle Cylindrical Arcade CRT curvature
+    uVert: { value: 0.03 },
+    uCa: { value: 0.0012 },
+    uVhs: { value: 0.28 },  // Escalates smoothly Day 1 -> Day 4
+    uResY: { value: initH },
+  };
+  const crtMaterial = new THREE.ShaderMaterial({
+    uniforms: crtUniforms,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: `
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = vec4(position.xy, 0.0, 1.0);
+      }
+    `,
+    fragmentShader: `
+      precision mediump float;
+      varying vec2 vUv;
+      uniform sampler2D uTex;
+      uniform float uTime;
+      uniform float uCyl;
+      uniform float uVert;
+      uniform float uCa;
+      uniform float uVhs;
+      uniform float uResY;
+
+      float hash(vec2 p) {
+        return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+      }
+
+      void main() {
+        vec2 p = vUv * 2.0 - 1.0;
+
+        // Subtle Cylindrical CRT glass projection
+        vec2 warped = vec2(
+          p.x * (1.0 + uCyl * (p.y * p.y) + 0.055 * (p.x * p.x)),
+          p.y * (1.0 + uVert * (p.x * p.x) + 0.025 * (p.y * p.y))
+        );
+
+        // Rounded CRT glass bezel cutoff
+        vec2 corner = max(abs(warped) - vec2(0.91), 0.0) / 0.088;
+        if (abs(warped.x) > 0.996 || abs(warped.y) > 0.996 || dot(corner, corner) > 1.0) {
+          gl_FragColor = vec4(0.025, 0.035, 0.065, 1.0);
+          return;
+        }
+
+        vec2 uv = warped * 0.5 + 0.5;
+
+        // Escalating VHS drifting tracking band + horizontal tape wobble
+        float bandSpeed = 0.11 + uVhs * 0.07;
+        float bandPos = fract(1.0 - uTime * bandSpeed);
+        float bandDist = abs(uv.y - bandPos);
+        float inBand = smoothstep(0.018 + uVhs * 0.008, 0.0, bandDist) * uVhs;
+        uv.x += sin(uv.y * 130.0 + uTime * 24.0) * 0.0026 * inBand;
+
+        // Subtle RGB chromatic split near curved horizontal edges
+        float caShift = uCa * abs(p.x);
+        float r = texture2D(uTex, vec2(clamp(uv.x + caShift, 0.0, 1.0), uv.y)).r;
+        float g = texture2D(uTex, uv).g;
+        float b = texture2D(uTex, vec2(clamp(uv.x - caShift, 0.0, 1.0), uv.y)).b;
+        vec3 col = vec3(r, g, b);
+
+        // Curved horizontal CRT scanlines
+        float scanAmp = 0.085 + uVhs * 0.035;
+        float scan = (1.0 - scanAmp) + scanAmp * sin(uv.y * max(240.0, uResY * 0.65) * 3.14159);
+        col *= scan;
+
+        // VHS tracking static snow + occasional faint horizontal static hairlines
+        float snow = hash(vec2(floor(uv.x * 260.0), floor(uv.y * 220.0) + floor(uTime * 24.0)));
+        col += vec3(0.11, 0.14, 0.19) * inBand * (0.38 + 0.62 * step(0.66, snow));
+        float strayThresh = mix(0.9985, 0.9935, clamp(uVhs, 0.0, 1.0));
+        float strayLine = step(strayThresh, hash(vec2(floor(uv.y * 240.0), floor(uTime * 16.0)))) * uVhs;
+        col += vec3(0.09, 0.12, 0.17) * strayLine;
+
+        // Gentle cylindrical tube edge vignette + faint glass sheen
+        float vig = clamp(1.0 - 0.20 * (p.x * p.x) - 0.15 * (p.y * p.y), 0.35, 1.0);
+        float sheen = max(0.0, 1.0 - dot(p + vec2(0.42, -0.52), p + vec2(0.42, -0.52)) * 1.45) * 0.038;
+        col = col * vig + vec3(sheen, sheen * 1.04, sheen * 1.14);
+
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `,
+  });
+  const crtQuad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), crtMaterial);
+  crtScene.add(crtQuad);
 
   const scene = new THREE.Scene();
   const camera = new THREE.OrthographicCamera(-512, 512, 420, -420, 0.1, 2000);
@@ -376,6 +476,7 @@ function create2DSession(containerEl) {
     logs: [],
     treeCanopies: [],
     waves: [],
+    creekFish: [],
     snow: [],
     footprints: [],
     footstepSide: 1,
@@ -454,7 +555,8 @@ function create2DSession(containerEl) {
     el.goal.textContent = state.finished ? '◆ Day 5 begins in the forest.' : `◆ ${currentGoal()}`;
     el.woodGoal.textContent = state.finished ? '' : `${woodName()} (${state.wood} / ${woodNeed()})`;
     el.inventory.textContent = `${state.wood}`;
-    el.fishCount.textContent = state.fishCaught > 0 ? `🐟${state.fishCaught}` : '';
+    if (el.fishIcon) el.fishIcon.classList.toggle('hidden', state.fishCaught <= 0);
+    el.fishCount.textContent = state.fishCaught > 0 ? `${state.fishCaught}` : '';
 
     const taskRows = [];
     if (!state.finished) {
@@ -1093,6 +1195,35 @@ function create2DSession(containerEl) {
       positions.needsUpdate = true;
     }
 
+    // Animate underwater swimming fish silhouettes & water ripples inside the icy creek!
+    for (let idx = 0; idx < state.creekFish.length; idx++) {
+      const f = state.creekFish[idx];
+      if (state.fishing && idx === 0) {
+        // Nearest fish gently swims toward Nico's fishing bobber!
+        const dx = FISH_TARGET.x - f.x;
+        const dy = FISH_TARGET.y - f.y;
+        const d = Math.hypot(dx, dy);
+        if (d > 14) {
+          f.vx = (dx / d) * 44;
+          f.vy = (dy / d) * 44;
+        }
+      }
+      f.x += f.vx * delta;
+      f.y += (f.vy + Math.sin(state.ambient * 2.4 + f.phase) * 8) * delta;
+      if (f.x < f.minX) { f.x = f.minX; f.vx = Math.abs(f.vx); }
+      if (f.x > f.maxX) { f.x = f.maxX; f.vx = -Math.abs(f.vx); }
+      if (f.y < f.minY) { f.y = f.minY; f.vy = Math.abs(f.vy); }
+      if (f.y > f.maxY) { f.y = f.maxY; f.vy = -Math.abs(f.vy); }
+
+      f.group.position.set(f.x, -f.y, 0.45);
+      f.group.scale.x = f.vx >= 0 ? 1 : -1;
+      f.tail.rotation.z = Math.sin(state.ambient * 9.0 + f.phase) * 0.35;
+
+      const rr = (state.ambient * 0.65 + f.phase) % 1.0;
+      f.ripple.scale.set(0.65 + rr * 1.15, (0.65 + rr * 1.15) * 0.48, 1);
+      f.ripple.material.opacity = (1.0 - rr) * 0.32;
+    }
+
     // Gently fade 2D snow footprints over 12s
     for (const fp of state.footprints) {
       if (fp.age < 12.0) {
@@ -1165,6 +1296,52 @@ function create2DSession(containerEl) {
       scene.add(mesh);
       state.waves.push({ geometry, count: 15, phase: index * 1.3 });
     }
+  }
+
+  function addCreekFish() {
+    // 4 subtle underwater swimming fish shadows + gentle water ripples strictly inside the creek water
+    const zones = [
+      { x: 580, y: 1295, minX: 505, maxX: 655, minY: 1220, maxY: 1475, vx: 26, vy: 12 },
+      { x: 545, y: 1410, minX: 495, maxX: 645, minY: 1240, maxY: 1510, vx: -22, vy: -10 },
+      { x: 165, y: 810, minX: 70, maxX: 230, minY: 775, maxY: 845, vx: 24, vy: 6 },
+      { x: 560, y: 835, minX: 430, maxX: 665, minY: 800, maxY: 875, vx: -20, vy: 8 },
+    ];
+    zones.forEach((z, idx) => {
+      const group = new THREE.Group();
+      // Dark underwater fish oval body
+      const bodyGeo = new THREE.CircleGeometry(11, 10);
+      bodyGeo.scale(1.35, 0.52, 1);
+      const bodyMat = new THREE.MeshBasicMaterial({ color: 0x0e1a30, transparent: true, opacity: 0.66, depthTest: false });
+      const body = new THREE.Mesh(bodyGeo, bodyMat);
+      body.renderOrder = 4;
+      group.add(body);
+
+      // Wiggling tail fin
+      const tailShape = new THREE.Shape();
+      tailShape.moveTo(0, 0);
+      tailShape.lineTo(-9, 6);
+      tailShape.lineTo(-9, -6);
+      tailShape.closePath();
+      const tail = new THREE.Mesh(
+        new THREE.ShapeGeometry(tailShape),
+        new THREE.MeshBasicMaterial({ color: 0x0e1a30, transparent: true, opacity: 0.66, depthTest: false }),
+      );
+      tail.position.set(-12, 0, 0);
+      tail.renderOrder = 4;
+      group.add(tail);
+
+      // Soft moonlit water ripple ring around swimming fish
+      const ripple = new THREE.Mesh(
+        new THREE.RingGeometry(12, 14.5, 18),
+        new THREE.MeshBasicMaterial({ color: 0x99bce8, transparent: true, opacity: 0.28, depthTest: false }),
+      );
+      ripple.renderOrder = 4;
+      group.add(ripple);
+
+      group.position.set(z.x, -z.y, 0.45);
+      scene.add(group);
+      state.creekFish.push({ ...z, group, tail, ripple, phase: idx * 1.7 });
+    });
   }
 
   function addSnow() {
@@ -1352,6 +1529,7 @@ function create2DSession(containerEl) {
     spawnLogs();
     setDayProps();
     addWaterWaves();
+    addCreekFish();
     addSnow();
     await createTreeCanopies();
     if (disposed) return;
@@ -1363,11 +1541,11 @@ function create2DSession(containerEl) {
   const onResize = () => {
     if (disposed) return;
     const bounds = el.canvas.getBoundingClientRect();
-    renderer.setSize(
-      Math.max(1, Math.round(bounds.width * PIXEL_SCALE)),
-      Math.max(1, Math.round(bounds.height * PIXEL_SCALE)),
-      false,
-    );
+    const w = Math.max(1, Math.round(bounds.width * PIXEL_SCALE));
+    const h = Math.max(1, Math.round(bounds.height * PIXEL_SCALE));
+    renderer.setSize(w, h, false);
+    rt.setSize(w, h);
+    crtUniforms.uResY.value = h;
     updateCamera();
   };
 
@@ -1407,7 +1585,18 @@ function create2DSession(containerEl) {
       try {
         advanceGame(delta);
         updateScene(delta);
+        // Escalating VHS intensity from Day 1 (cozy CRT) -> Day 4 (degrading haunted tape)
+        const vhsLevels = [0.28, 0.48, 0.74, 1.05];
+        const caLevels = [0.0012, 0.0016, 0.0022, 0.0030];
+        const dayIdx = Math.max(0, Math.min(3, (state.day || 1) - 1));
+        crtUniforms.uTime.value = state.elapsed;
+        crtUniforms.uVhs.value = vhsLevels[dayIdx];
+        crtUniforms.uCa.value = caLevels[dayIdx];
+
+        renderer.setRenderTarget(rt);
         renderer.render(scene, camera);
+        renderer.setRenderTarget(null);
+        renderer.render(crtScene, crtCamera);
       } catch (error) {
         console.error('[2D] Three.js frame failed:', error);
         el.error.textContent = `Three.js frame failed: ${error.message}`;
@@ -1464,6 +1653,9 @@ function create2DSession(containerEl) {
           obj.material.dispose();
         }
       });
+      rt.dispose();
+      crtQuad.geometry.dispose();
+      crtMaterial.dispose();
       renderer.dispose();
       // Remove ONLY our own root element so FreezeFoldTransition canvas stays intact!
       if (rootEl.parentElement) {

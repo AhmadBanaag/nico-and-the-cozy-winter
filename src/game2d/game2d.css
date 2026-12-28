@@ -64,10 +64,10 @@
   box-shadow: 0 0 0 2px #101526, 4px 4px 0 rgba(5, 8, 20, 0.55);
 }
 
-/* Top-Left Day & Time Panel */
+/* Top-Left Day & Time Panel (inset safely inside cylindrical CRT bezel) */
 .game2d-root .day-panel {
-  top: 18px;
-  left: 18px;
+  top: 26px;
+  left: 28px;
   min-width: 196px;
   padding: 10px 14px;
 }
@@ -127,10 +127,10 @@
   transition: width 0.2s steps(4, end);
 }
 
-/* Top-Right Current Goal & Chores Panel */
+/* Top-Right Current Goal & Chores Panel (inset safely inside CRT bezel) */
 .game2d-root .chores-panel {
-  top: 18px;
-  right: 18px;
+  top: 26px;
+  right: 28px;
   width: min(320px, 30vw);
   padding: 10px 14px 12px;
 }
@@ -171,10 +171,10 @@
 .game2d-root .task.done { color: #96c48e; }
 .game2d-root .task.locked { color: #7e89a6; }
 
-/* Bottom-Left 5-Slot Pixel Inventory Bar (Matching Reference!) */
+/* Bottom-Left 5-Slot Pixel Inventory Bar (inset safely inside CRT bezel) */
 .game2d-root .inventory-panel {
-  bottom: 18px;
-  left: 18px;
+  bottom: 26px;
+  left: 28px;
   display: flex;
   align-items: center;
   gap: 7px;
@@ -260,6 +260,21 @@
   font-size: 20px;
   font-weight: 800;
   white-space: pre-line;
+}
+
+/* Subtle Arcade CRT scanline cohesion over HUD panels */
+.game2d-root .crt-hud-scanlines {
+  position: absolute;
+  inset: 0;
+  z-index: 16;
+  pointer-events: none;
+  background: repeating-linear-gradient(
+    to bottom,
+    rgba(6, 10, 24, 0) 0px,
+    rgba(6, 10, 24, 0) 2px,
+    rgba(6, 10, 24, 0.14) 3px,
+    rgba(6, 10, 24, 0.14) 4px
+  );
 }
 
 .game2d-root .day-fade {
