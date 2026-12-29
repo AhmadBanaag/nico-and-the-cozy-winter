@@ -1,5 +1,5 @@
 /* ==========================================================================
-   Style 1 — Minimalist Frosted Glass Mobile Controls HUD
+   Style 1 — Minimalist Frosted Glass Mobile Controls HUD & Responsive Fixes
    (Only mounted & visible on auto-detected mobile/touch devices or ?mobile=1)
    ========================================================================== */
 
@@ -36,17 +36,17 @@
   pointer-events: auto;
 }
 
-/* Top-Right Frosted Pause Button (inside cylindrical CRT glass safe-zone) */
+/* Top-Right Frosted Pause Button */
 .mobile-pause-btn {
   position: absolute;
-  top: max(clamp(44px, 6vh, 72px), env(safe-area-inset-top));
-  right: max(clamp(86px, 9.8vw, 156px), env(safe-area-inset-right));
+  top: max(clamp(16px, 5vh, 52px), env(safe-area-inset-top));
+  right: max(clamp(56px, 9vw, 140px), env(safe-area-inset-right));
   z-index: 4;
   width: 38px;
   height: 38px;
   border-radius: 9px;
   border: 1.5px solid rgba(176, 204, 245, 0.44);
-  background: rgba(12, 18, 34, 0.64);
+  background: rgba(12, 18, 34, 0.68);
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
   color: #eef5ff;
@@ -58,14 +58,14 @@
   cursor: pointer;
 }
 
-/* Left Frosted Glass Virtual Joystick (inside cylindrical CRT glass safe-zone) */
+/* Left Frosted Glass Virtual Joystick */
 .mobile-joy-zone {
   position: absolute;
-  left: max(clamp(86px, 9.8vw, 156px), env(safe-area-inset-left));
-  bottom: max(clamp(44px, 6vh, 74px), env(safe-area-inset-bottom));
+  left: max(clamp(56px, 9vw, 140px), env(safe-area-inset-left));
+  bottom: max(clamp(16px, 5vh, 52px), env(safe-area-inset-bottom));
   z-index: 4;
-  width: 118px;
-  height: 118px;
+  width: 112px;
+  height: 112px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -75,10 +75,10 @@
 
 .mobile-joy-base {
   position: relative;
-  width: 112px;
-  height: 112px;
+  width: 106px;
+  height: 106px;
   border-radius: 50%;
-  background: rgba(12, 18, 34, 0.52);
+  background: rgba(12, 18, 34, 0.54);
   border: 2px solid rgba(176, 204, 245, 0.44);
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
@@ -91,8 +91,8 @@
 
 .mobile-joy-knob {
   position: absolute;
-  width: 46px;
-  height: 46px;
+  width: 44px;
+  height: 44px;
   border-radius: 50%;
   background: radial-gradient(circle at 35% 35%, #ffffff 0%, #c8dff8 65%, #7ea6d8 100%);
   border: 2px solid rgba(255, 255, 255, 0.88);
@@ -101,23 +101,23 @@
   will-change: transform;
 }
 
-/* Right Action Cluster (inside cylindrical CRT glass safe-zone) */
+/* Right Action Cluster */
 .mobile-actions {
   position: absolute;
-  right: max(clamp(86px, 9.8vw, 156px), env(safe-area-inset-right));
-  bottom: max(clamp(44px, 6vh, 74px), env(safe-area-inset-bottom));
+  right: max(clamp(56px, 9vw, 140px), env(safe-area-inset-right));
+  bottom: max(clamp(16px, 5vh, 52px), env(safe-area-inset-bottom));
   z-index: 4;
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-  gap: 10px;
+  gap: 8px;
   pointer-events: none;
 }
 
 .mobile-act-row {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
 }
 
 .mobile-only-3d {
@@ -128,13 +128,29 @@
   display: flex;
 }
 
+/* In 3D mode (no cylindrical bezel), tuck controls neatly near screen edges */
+.mobile-hud.is-3d .mobile-pause-btn {
+  top: max(12px, env(safe-area-inset-top));
+  right: max(14px, env(safe-area-inset-right));
+}
+
+.mobile-hud.is-3d .mobile-joy-zone {
+  left: max(18px, env(safe-area-inset-left));
+  bottom: max(16px, env(safe-area-inset-bottom));
+}
+
+.mobile-hud.is-3d .mobile-actions {
+  right: max(18px, env(safe-area-inset-right));
+  bottom: max(16px, env(safe-area-inset-bottom));
+}
+
 .mobile-btn {
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   border-radius: 50%;
-  background: rgba(12, 18, 34, 0.64);
+  background: rgba(12, 18, 34, 0.68);
   border: 1.5px solid rgba(176, 204, 245, 0.48);
   backdrop-filter: blur(5px);
   -webkit-backdrop-filter: blur(5px);
@@ -149,44 +165,407 @@
 }
 
 .mobile-btn--main {
-  width: 68px;
-  height: 68px;
-  font-size: 13px;
+  width: 62px;
+  height: 62px;
+  font-size: 12px;
   border-color: #f2cf8d;
   color: #f2cf8d;
-  background: rgba(242, 207, 141, 0.16);
+  background: rgba(242, 207, 141, 0.18);
 }
 
 .mobile-btn--main small {
-  font-size: 10px;
+  font-size: 9px;
   opacity: 0.85;
 }
 
 .mobile-btn--sub {
-  width: 52px;
-  height: 52px;
+  width: 48px;
+  height: 48px;
   font-size: 10px;
-  letter-spacing: 0.03em;
+  letter-spacing: 0.02em;
 }
 
 .mobile-btn.is-pressed,
 .mobile-btn:active {
   transform: scale(0.92);
-  background: rgba(242, 207, 141, 0.32);
+  background: rgba(242, 207, 141, 0.34);
 }
 
-/* Keep 2D bottom-left inventory bar cleanly tucked beside the mobile joystick inside CRT FOV */
+/* Strictly hide 3D-only buttons in 2D, and 2D-only buttons (BUILD) in 3D */
+.mobile-hud .mobile-only-3d {
+  display: none;
+}
+
+.mobile-hud.is-3d .mobile-only-3d {
+  display: flex;
+}
+
+.mobile-hud .mobile-only-2d {
+  display: flex;
+}
+
+.mobile-hud.is-3d .mobile-only-2d {
+  display: none;
+}
+
+/* Hide desktop BUILD [B] button on mobile since mobile has its own dedicated BUILD touch button */
+.is-mobile-device .game2d-root .inv-build-btn {
+  display: none;
+}
+
+.is-mobile-device .game2d-root .build-panel {
+  bottom: 58px;
+  width: min(390px, 66vw);
+  padding: 6px 8px 7px;
+}
+
+.is-mobile-device .game2d-root .build-panel__top {
+  margin-bottom: 4px;
+}
+
+.is-mobile-device .game2d-root .build-panel__title,
+.is-mobile-device .game2d-root .build-panel__wood {
+  font-size: 9.5px;
+}
+
+.is-mobile-device .game2d-root .build-item {
+  padding: 4px 2px;
+}
+
+.is-mobile-device .game2d-root .build-item img {
+  width: 22px;
+  height: 22px;
+}
+
+.is-mobile-device .game2d-root .build-item__name {
+  font-size: 8px;
+}
+
+.is-mobile-device .game2d-root .build-item__cost {
+  font-size: 7.5px;
+}
+
+.is-mobile-device .game2d-root .build-panel__footer {
+  margin-top: 5px;
+}
+
+.is-mobile-device .game2d-root .build-panel__hint {
+  display: none;
+}
+
+.is-mobile-device .game2d-root .build-act-btn {
+  padding: 4px 8px;
+  font-size: 9px;
+}
+
+/* ==========================================================================
+   MOBILE-SPECIFIC HUD FIXES (Desktop 100% Untouched)
+   ========================================================================== */
+
+/* 1. Hide desktop "Click to look · WASD Move..." bar on mobile! */
+.is-mobile-device .psx-lock-hint,
+.is-mobile-device .pointer-lock-banner {
+  display: none !important;
+}
+
+/* 2. Center 3D 8-bit dialogue box cleanly BETWEEN left joystick & right action buttons */
+.is-mobile-device .hud-3d__dialogue {
+  bottom: 14px;
+  width: min(calc(100vw - 270px), 440px);
+  padding: 8px 12px;
+}
+
+.is-mobile-device .hud-3d__dialogue-text {
+  font-size: 9px;
+  line-height: 1.55;
+  min-height: 16px;
+}
+
+.is-mobile-device .hud-3d__prompt {
+  bottom: 84px;
+  font-size: 9px;
+  padding: 6px 10px;
+}
+
+.is-mobile-device .hud-3d__distance {
+  top: 12px;
+  font-size: 10px;
+  padding: 5px 10px;
+}
+
+/* 3. Choice A: Centered 5-Slot Hotbar + Smaller Inspect Dialogue Box on Mobile */
 .is-mobile-device .game2d-root .inventory-panel {
-  left: calc(clamp(86px, 9.8vw, 156px) + 132px);
-  bottom: clamp(44px, 6vh, 74px);
+  left: 50%;
+  transform: translateX(-50%);
+  bottom: 14px;
+  padding: 4px;
+  gap: 4px;
+}
+
+.is-mobile-device .game2d-root .inv-slot {
+  width: 34px;
+  height: 34px;
+}
+
+.is-mobile-device .game2d-root .inv-slot img {
+  width: 24px;
+  height: 20px;
+}
+
+.is-mobile-device .game2d-root .inv-count {
+  font-size: 9.5px;
+  right: 3px;
+  bottom: 1px;
+}
+
+.is-mobile-device .game2d-root .prompt {
+  bottom: 58px;
+  padding: 4px 10px;
+  font-size: 10.5px;
+}
+
+.is-mobile-device .game2d-root .inspect-box {
+  bottom: 88px;
+  width: min(300px, 64vw);
+  padding: 6px 12px;
+  border-width: 1.5px;
+  border-radius: 5px;
+  font-size: 10.5px;
+  line-height: 1.35;
+}
+
+.is-mobile-device .game2d-root .minigame-panel {
+  bottom: 92px;
+  width: min(220px, 58vw);
+  padding: 6px 10px;
+}
+
+/* Choice A: Ultra-Compact Top-Left & Top-Right Strips */
+.is-mobile-device .game2d-root .day-panel {
+  top: 12px;
+  left: clamp(44px, 7vw, 84px);
+  min-width: 118px;
+  padding: 4px 8px 6px;
+}
+
+.is-mobile-device .game2d-root .day-panel__row {
+  gap: 6px;
+}
+
+.is-mobile-device .game2d-root .day-panel__flake {
+  width: 16px;
+  height: 16px;
+}
+
+.is-mobile-device .game2d-root .day-num {
+  font-size: 11px;
+}
+
+.is-mobile-device .game2d-root .day-time {
+  font-size: 9.5px;
+  margin-top: 0;
+}
+
+.is-mobile-device .game2d-root .cold-row {
+  margin-top: 3px;
+}
+
+.is-mobile-device .game2d-root .cold-label {
+  font-size: 9px;
+}
+
+.is-mobile-device .game2d-root .cold-track {
+  height: 4px;
+  margin-top: 2px;
 }
 
 .is-mobile-device .game2d-root .chores-panel {
-  top: calc(clamp(44px, 6vh, 72px) + 48px);
-  right: clamp(86px, 9.8vw, 156px);
+  top: 12px;
+  right: calc(clamp(44px, 7vw, 84px) + 38px);
+  width: min(176px, 26vw);
+  padding: 4px 8px 6px;
 }
 
-/* Hide desktop "Click to lock cursor" banner on mobile */
-.is-mobile-device .pointer-lock-banner {
-  display: none !important;
+.is-mobile-device .game2d-root .panel-title {
+  display: none;
+}
+
+.is-mobile-device .game2d-root .current-goal {
+  margin-top: 0;
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.is-mobile-device .game2d-root .wood-goal {
+  margin-top: 2px;
+  font-size: 9px;
+}
+
+.is-mobile-device .game2d-root .task-list {
+  margin-top: 3px;
+  padding-top: 3px;
+  font-size: 8.5px;
+  line-height: 1.2;
+  gap: 1px;
+}
+
+/* ==========================================================================
+   LANDSCAPE PHONE / SHORT VIEWPORT FIXES (<= 540px height — Fixes all 4 shots!)
+   ========================================================================== */
+@media (max-height: 540px) {
+  /* --- Fix 1: Main Menu fits Logo + PLAY + SETTINGS + EXIT cleanly --- */
+  .main-menu {
+    padding: 8px 16px 10px;
+    gap: 10px;
+  }
+
+  .title-signboard {
+    width: min(240px, 34vw);
+    min-width: 180px;
+  }
+
+  .main-menu__actions {
+    flex-direction: row;
+    flex-wrap: wrap;
+    justify-content: center;
+    max-width: 440px;
+    gap: 10px 12px;
+  }
+
+  .main-menu__actions .wood-btn--primary {
+    flex: 0 0 100%;
+    max-width: 220px;
+    min-width: 180px;
+    padding: 9px 20px 8px;
+    font-size: 1rem;
+  }
+
+  .wood-btn {
+    min-width: 146px;
+    padding: 8px 16px 7px;
+    font-size: 0.88rem;
+    gap: 8px;
+    border-width: 2.5px;
+  }
+
+  .wood-btn::before {
+    top: -9px;
+    height: 18px;
+  }
+
+  .wood-btn:nth-of-type(even)::before,
+  .wood-btn--snow-d::before {
+    top: -10px;
+    height: 22px;
+  }
+
+  .wood-btn__flake {
+    width: 13px;
+    height: 13px;
+  }
+
+  /* --- Fix 2: Pause Menu & Modals fit ALL 4 buttons cleanly inside wooden panel --- */
+  .modal-backdrop {
+    padding: 8px 14px;
+  }
+
+  .wood-panel {
+    max-height: 92dvh;
+    padding: 16px 20px 14px;
+  }
+
+  .wood-panel::before {
+    top: -8px;
+    height: 14px;
+  }
+
+  .wood-panel__header {
+    margin-bottom: 10px;
+  }
+
+  .wood-panel__title {
+    font-size: 1.15rem;
+  }
+
+  .wood-panel__body {
+    gap: 8px;
+  }
+
+  .wood-panel--narrow {
+    width: min(460px, 92vw);
+  }
+
+  .pause-menu__actions {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(145px, 1fr));
+    gap: 12px 14px;
+    align-items: center;
+    justify-items: stretch;
+  }
+
+  .pause-menu__actions .wood-btn {
+    min-width: 0;
+    width: 100%;
+    padding: 9px 12px 8px;
+    font-size: 0.86rem;
+  }
+
+  .wood-panel__footer {
+    margin-top: 10px;
+  }
+
+  /* --- Fix 3: Compact Mobile Controls on short landscape phones --- */
+  .mobile-pause-btn {
+    top: 12px;
+    right: clamp(44px, 7vw, 84px);
+    width: 30px;
+    height: 30px;
+    font-size: 10px;
+  }
+
+  .mobile-joy-zone {
+    left: clamp(44px, 7vw, 84px);
+    bottom: 12px;
+    width: 76px;
+    height: 76px;
+  }
+
+  .mobile-joy-base {
+    width: 72px;
+    height: 72px;
+  }
+
+  .mobile-joy-knob {
+    width: 31px;
+    height: 31px;
+  }
+
+  .mobile-actions {
+    right: clamp(44px, 7vw, 84px);
+    bottom: 12px;
+    gap: 5px;
+  }
+
+  .mobile-act-row {
+    gap: 5px;
+  }
+
+  .mobile-btn--main {
+    width: 50px;
+    height: 50px;
+    font-size: 10px;
+  }
+
+  .mobile-btn--sub {
+    width: 38px;
+    height: 38px;
+    font-size: 8.5px;
+  }
+
+  /* 3D dialogue sits cleanly between compact joystick & action buttons */
+  .is-mobile-device .hud-3d__dialogue {
+    bottom: 12px;
+    width: min(calc(100vw - 230px), 380px);
+    padding: 6px 10px;
+  }
 }

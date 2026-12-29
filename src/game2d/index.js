@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { eventBus } from '../core/EventBus.js';
 import { settings } from '../core/Settings.js';
 import { mobileInput } from '../core/MobileInput.js';
+import { CampsiteDecor } from './CampsiteDecor.js';
 
 /**
  * Integrated 2D Top-Down Pixel Gameplay (Days 1–4, merged from `origin/2D`).
@@ -208,6 +209,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       <div class="inv-slot"></div>
       <div class="inv-slot"></div>
       <div class="inv-slot"></div>
+      <button type="button" id="build-toggle-btn" class="inv-build-btn" title="Campsite Build Mode [B]">BUILD [B]</button>
     </section>
     <div id="minigame-panel" class="minigame-panel hidden">
       <div id="minigame-title" class="minigame-title"></div>
@@ -267,6 +269,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
   let cutsceneActive = false;
   let disposed = false;
   let rafId = null;
+  let campsite = null;
 
   async function runDayCutscene(dayNum) {
     if (!playCutscene || disposed) return;
@@ -879,6 +882,8 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     }
     if (state.wood < woodNeed()) {
       candidates.push({ kind: 'chop', x: STUMP_POS.x, y: STUMP_POS.y, label: 'Chop firewood at stump' });
+    } else {
+      candidates.push({ kind: 'chop', x: STUMP_POS.x, y: STUMP_POS.y, label: 'Chop craft wood at stump' });
     }
     const fishingLabel = state.chores.includes('fish') && !state.done.fish ? 'Catch a fish' : 'Fish (optional)';
     candidates.push({ kind: 'fishing', x: FISH_SPOT.x, y: FISH_SPOT.y, label: fishingLabel });
@@ -886,6 +891,11 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     if (state.wood < woodNeed()) fireLabel = `Gather ${woodNeed() - state.wood} more wood`;
     else if (!allChoresDone()) fireLabel = 'Finish chores before lighting fire';
     if (!state.done.fire) candidates.push({ kind: 'fire', x: FIRE_POS.x, y: FIRE_POS.y, label: fireLabel });
+
+    // Optional placed campsite decorations (sit on bench, toggle lantern, read sign, etc.)
+    if (campsite) {
+      candidates.push(...campsite.getInteractionCandidates());
+    }
 
     // Inspectable GDD story objects (Signpost, Two Bowls, Cabin Door)
     candidates.push({ kind: 'inspect_sign', x: SIGNPOST_POS.x, y: SIGNPOST_POS.y + 18, label: 'Read signpost' });
@@ -912,11 +922,17 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       const mg = state.minigame;
       if (mg.kind === 'chop') {
         if (mg.pos >= 0.34 && mg.pos <= 0.66) {
-          state.wood++;
+          const needMore = state.wood < woodNeed();
+          if (needMore) state.wood++;
+          campsite?.addCraftWood(1);
           playPickup();
           spawnBurst(STUMP_POS.x, STUMP_POS.y - 10, 0x9c6844, 12);
           state.minigame = null;
-          setMessage(`Clean split! (${state.wood}/${woodNeed()} firewood)`);
+          setMessage(
+            needMore
+              ? `Clean split! (${state.wood}/${woodNeed()} firewood, +1 Craft Wood)`
+              : `Clean split! (+1 Craft Wood for Campsite Build [B])`,
+          );
         } else {
           state.minigame = null;
           setMessage('The axe glanced off the log. Try again!');
@@ -1010,6 +1026,9 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     const item = closestInteraction();
     if (!item) { setMessage('Move closer to something to interact.'); return; }
     switch (item.kind) {
+      case 'decor':
+        campsite?.interactWith(item.decorId);
+        break;
       case 'chop':
         state.minigame = {
           kind: 'chop',
@@ -1050,6 +1069,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
         log.visible = false;
         log.mesh.visible = false;
         state.wood++;
+        campsite?.addCraftWood(1);
         state.pickupTimer = 0.48;
         animateNico('pickup', 0.24);
         playPickup();
@@ -1191,6 +1211,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     state.day++;
     state.chores = CHORES_BY_DAY[state.day - 1];
     resetDay();
+    campsite?.onDayChanged();
     setMessage('A fresh day, with new cozy chores!');
     runDayCutscene(state.day);
   }
@@ -1237,6 +1258,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     );
     if (state.fishing || state.minigame) input.set(0, 0);
     if (input.lengthSq() > 0) {
+      campsite?.standUp();
       state.footstepTimer -= delta;
       if (state.footstepTimer <= 0) {
         playFootstep();
@@ -1531,6 +1553,8 @@ function create2DSession(containerEl, { playCutscene } = {}) {
         if (fp.age >= 12.0) fp.mesh.visible = false;
       }
     }
+    // Update optional campsite decorations, placement preview & lantern glow
+    campsite?.update(delta, state.ambient);
     updateCamera();
   }
 
@@ -1782,6 +1806,9 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       fireUnlit: 'firepit_unlit.png', fireLit1: 'firepit_lit_1.png', fireLit2: 'firepit_lit_2.png',
       bowls: 'two_bowls.png', snowman: 'snowman.png', snowPile: 'snow_pile.png', mitten: 'mitten.png',
       lostFound: 'lost_found.png', garland: 'cabin_garland.png',
+      decoBench: 'deco_bench.png', decoTable: 'deco_table.png',
+      decoLanternLit: 'deco_lantern_lit.png', decoLanternOff: 'deco_lantern.png',
+      decoBirdhouse: 'deco_birdhouse.png', decoSign: 'deco_sign.png',
       nicoDown0: 'nico_down_0.png', nicoDown1: 'nico_down_1.png', nicoDown2: 'nico_down_2.png',
       nicoUp0: 'nico_up_0.png', nicoUp1: 'nico_up_1.png', nicoUp2: 'nico_up_2.png',
       nicoLeft0: 'nico_left_0.png', nicoLeft1: 'nico_left_1.png', nicoLeft2: 'nico_left_2.png',
@@ -1893,6 +1920,39 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     addCreekFish();
     addAtmosphereParticles();
     addSnow();
+
+    // Optional Campsite Decoration System (reuses existing scene, camera & loop)
+    campsite = new CampsiteDecor({
+      scene,
+      camera,
+      canvas: el.canvas,
+      rootEl,
+      state,
+      maps,
+      isBlocked,
+      mandatoryKeepouts: [
+        [CABIN_POS.x, CABIN_POS.baseY + 20, 120],
+        [FIRE_POS.x, FIRE_POS.y, 92],
+        [SOUP_POS.x, SOUP_POS.y, 82],
+        [TABLE_POS.x, TABLE_POS.y, 82],
+        [STUMP_POS.x, STUMP_POS.y, 82],
+        [SIGNPOST_POS.x, SIGNPOST_POS.y, 76],
+        [RABBIT_POS.x, RABBIT_POS.y, 76],
+        [SNOWMAN_POS.x, SNOWMAN_POS.y + 30, 92],
+        [LOST_FOUND_POS.x, LOST_FOUND_POS.y, 76],
+        [FISH_SPOT.x, FISH_SPOT.y, 96],
+      ],
+      setMessage,
+      showInspect,
+      playPickup,
+      spawnBurst,
+      isMobile: mobileInput.isMobile,
+    });
+    rootEl.querySelector('#build-toggle-btn')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      campsite?.toggleBuildMode();
+    });
+
     await createTreeCanopies();
     if (disposed) return;
     updateCamera();
@@ -1921,6 +1981,23 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) event.preventDefault();
     state.keys.add(event.code);
     if (event.repeat) return;
+    // Build Mode controls: [B] toggle, [R] rotate, [Esc] exit Build Mode without opening Pause
+    if (event.code === 'KeyB' && !state.complete && !state.tooCold && !state.finished) {
+      campsite?.toggleBuildMode();
+      return;
+    }
+    if (campsite?.active) {
+      if (event.code === 'KeyR') {
+        campsite.rotateSelection();
+        return;
+      }
+      if (event.code === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        campsite.closeBuildMode();
+        return;
+      }
+    }
     // Quick shortcut [5] to jump straight into Day 4 -> Day 5 Freeze-and-Fold Transition
     if (event.code === 'Digit5') {
       bgm.pause();
@@ -1936,7 +2013,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
   const onBlur = () => state.keys.clear();
 
   window.addEventListener('resize', onResize);
-  window.addEventListener('keydown', onKeyDown);
+  window.addEventListener('keydown', onKeyDown, true);
   window.addEventListener('keyup', onKeyUp);
   window.addEventListener('pointerdown', onPointerDown);
   window.addEventListener('blur', onBlur);
@@ -1989,6 +2066,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     pause() {
       paused = true;
       state.keys.clear();
+      campsite?.closeBuildMode();
       bgm.pause();
       rootEl.classList.add('is-paused-blur');
     },
@@ -2008,10 +2086,12 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       bgm.pause();
       bgm.src = '';
       window.removeEventListener('resize', onResize);
-      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp);
       window.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('blur', onBlur);
+      campsite?.dispose();
+      campsite = null;
       scene.traverse((obj) => {
         if (obj.geometry) obj.geometry.dispose();
         if (obj.material) {

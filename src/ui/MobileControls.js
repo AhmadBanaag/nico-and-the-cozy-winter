@@ -40,6 +40,7 @@ export class MobileControls {
           <button type="button" class="mobile-btn mobile-btn--sub" data-tap="KeyF">LIGHT</button>
         </div>
         <div class="mobile-act-row">
+          <button type="button" class="mobile-btn mobile-btn--sub mobile-only-2d" data-tap="KeyB">BUILD</button>
           <button type="button" class="mobile-btn mobile-btn--sub mobile-only-3d" data-run>RUN</button>
           <button type="button" class="mobile-btn mobile-btn--main" data-tap="KeyE">
             <span>USE</span>
@@ -83,6 +84,7 @@ export class MobileControls {
 
     const updateFromPointer = (clientX, clientY) => {
       const rect = base.getBoundingClientRect();
+      const maxR = Math.max(24, rect.width * 0.34);
       const cx = rect.left + rect.width / 2;
       const cy = rect.top + rect.height / 2;
       let dx = clientX - cx;
