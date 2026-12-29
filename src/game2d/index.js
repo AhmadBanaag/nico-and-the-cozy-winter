@@ -37,6 +37,7 @@ const SIGNPOST_POS = { x: 1032, y: 636 };
 const STUMP_POS = { x: 1632, y: 654 };
 const SNOWMAN_POS = { x: 1815, y: 765 };
 const LOST_FOUND_POS = { x: 1015, y: 715 };
+const GIRL_SHADOW_POS = { x: 2260, y: 505 };
 const CHORES_BY_DAY = [
   ['rabbit', 'soup'],
   ['snowman', 'mitten'],
@@ -223,6 +224,9 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     <div id="inspect-box" class="inspect-box hidden"></div>
     <div id="prompt" class="prompt"></div>
     <div class="crt-hud-scanlines" aria-hidden="true"></div>
+    <div id="anomaly-flash" class="anomaly-flash hidden" aria-hidden="true">
+      <img src="/assets/2d/anomalies/day3_flash.jpg" alt="" />
+    </div>
     <div id="day-fade" class="day-fade" aria-hidden="true"></div>
     <div id="result" class="result hidden"></div>
     <div id="load-error" class="load-error hidden"></div>
@@ -251,6 +255,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     inspectBox: rootEl.querySelector('#inspect-box'),
     prompt: rootEl.querySelector('#prompt'),
     result: rootEl.querySelector('#result'),
+    anomalyFlash: rootEl.querySelector('#anomaly-flash'),
     dayFade: rootEl.querySelector('#day-fade'),
     cabinGlow: rootEl.querySelector('#cabin-glow'),
     fireGlow: rootEl.querySelector('#fire-glow'),
@@ -263,6 +268,9 @@ function create2DSession(containerEl, { playCutscene } = {}) {
   bgm.preload = 'auto';
   const pickupSound = new Audio('/assets/audio/sfx/pop1.wav');
   pickupSound.preload = 'auto';
+  const jumpscareSound = new Audio('/assets/audio/jumpscare.mp3');
+  jumpscareSound.preload = 'auto';
+  let anomalyFlashTimer = null;
 
   let audioStarted = false;
   let paused = false;
@@ -289,6 +297,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     const sfx = settings.get('sfxVolume') ?? 0.85;
     bgm.volume = Math.max(0, Math.min(1, master * music * 0.85));
     pickupSound.volume = Math.max(0, Math.min(1, master * sfx * 0.55));
+    jumpscareSound.volume = Math.max(0, Math.min(1, master * sfx * 0.92));
   };
   applyVolumes();
   const unsubSettings = eventBus.on('settings:changed', applyVolumes);
@@ -315,6 +324,32 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     const sound = pickupSound.cloneNode();
     sound.volume = pickupSound.volume;
     sound.play().catch(() => {});
+  }
+
+  function stopDay3AnomalyFlash() {
+    if (anomalyFlashTimer) {
+      clearTimeout(anomalyFlashTimer);
+      anomalyFlashTimer = null;
+    }
+    el.anomalyFlash?.classList.add('hidden');
+    jumpscareSound.pause();
+    jumpscareSound.currentTime = 0;
+  }
+
+  function maybeTriggerDay3FirstTaskFlash() {
+    if (state.day !== 3 || state.day3FlashTriggered || paused || disposed) return;
+    state.day3FlashTriggered = true;
+    applyVolumes();
+    el.anomalyFlash?.classList.remove('hidden');
+    jumpscareSound.currentTime = 0;
+    jumpscareSound.play().catch(() => {});
+    if (anomalyFlashTimer) clearTimeout(anomalyFlashTimer);
+    anomalyFlashTimer = setTimeout(() => {
+      anomalyFlashTimer = null;
+      el.anomalyFlash?.classList.add('hidden');
+      jumpscareSound.pause();
+      jumpscareSound.currentTime = 0;
+    }, 560);
   }
 
   // --- Three.js 2D Orthographic Pixel Renderer ---
@@ -513,6 +548,11 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     inspectEerie: false,
     eerieFootprintTimer: 4.5,
     stalkerVanished: false,
+    girlShadowState: 'idle',
+    girlShadowVanishTimer: 0,
+    day3FlashTriggered: false,
+    glitchTiles: [],
+    glitchTextures: [],
     player: { x: 1440, y: 690, dir: 'down', facing: 1, animation: 'idle', frame: 0, animTime: 0 },
     keys: new Set(),
     objects: {},
@@ -544,7 +584,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
         rabbit: 'Wave to the rabbit',
         soup: 'Make a pot of soup',
         snowman: 'Build a snowman',
-        mitten: 'Find and put away the red mitten',
+        mitten: 'Find and put away the loose button eye',
         decorate: 'Decorate the cabin',
         fish: 'Catch a fish',
       }[name] || name
@@ -933,6 +973,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
               ? `Clean split! (${state.wood}/${woodNeed()} firewood, +1 Craft Wood)`
               : `Clean split! (+1 Craft Wood for Campsite Build [B])`,
           );
+          if (needMore && state.wood >= woodNeed()) maybeTriggerDay3FirstTaskFlash();
         } else {
           state.minigame = null;
           setMessage('The axe glanced off the log. Try again!');
@@ -949,6 +990,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
           if (state.chores.includes('fish')) {
             state.done.fish = true;
             state.minute += 5;
+            maybeTriggerDay3FirstTaskFlash();
           }
           state.fishing = false;
           state.fishWindow = 0;
@@ -1047,12 +1089,14 @@ function create2DSession(containerEl, { playCutscene } = {}) {
         break;
       case 'inspect_bowls':
         if (state.day === 1) showInspect('Two bowls set out for soup. Always room for two.');
-        else showInspect('The second bowl is still completely empty.', state.day >= 3);
+        else if (state.day === 2) showInspect('The soup pot is always full, though the pantry is bare.');
+        else showInspect('The second bowl sits empty. Why is the pot still full?', true);
         break;
       case 'inspect_cabin':
-        if (state.day <= 2) showInspect('The cabin is warm inside. One little door down the hall stays shut.');
-        else if (state.day === 3) showInspect('Wait... wasn\'t there another door on that wall?', true);
-        else showInspect('Something knocked from inside. No... just the winter wind.', true);
+        if (state.day === 1) showInspect('A height chart hangs beside a door Nico never opens.');
+        else if (state.day === 2) showInspect('The cabin is warm inside. One little door down the hall stays shut.');
+        else if (state.day === 3) showInspect('Wait... the unused door briefly vanished from the wall.', true);
+        else showInspect('The pantry is bare. Something scrapes an empty bowl inside.', true);
         break;
       case 'fishing':
         state.fishing = true;
@@ -1075,6 +1119,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
         playPickup();
         spawnBurst(log.x, log.y, 0xd8e6fa, 7);
         setMessage(`${woodName()} (${state.wood}/${woodNeed()}).`);
+        if (state.wood >= woodNeed()) maybeTriggerDay3FirstTaskFlash();
         break;
       }
       case 'rabbit':
@@ -1107,13 +1152,13 @@ function create2DSession(containerEl, { playCutscene } = {}) {
           state.pickupTimer = 0.48;
           animateNico('pickup', 0.24);
           playPickup();
-          spawnBurst(objects.mitten.position.x, -objects.mitten.position.y, 0xe05858, 9);
-          setMessage('Nico finds a small red mitten in the snow.');
+          spawnBurst(objects.mitten.position.x, -objects.mitten.position.y, 0x98aac8, 9);
+          setMessage('Nico finds a loose button eye in the snow.');
         } else {
           state.done.mitten = true;
           state.minute += 5;
           objects.lostFound.visible = false;
-          setMessage('The mitten goes safely in the lost and found.');
+          setMessage('The loose button eye goes safely in the lost and found.');
         }
         break;
       case 'decorate':
@@ -1130,6 +1175,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
           objects.decor.visible = false;
           objects.garland.visible = true;
           setMessage('Nico hangs warm lights around the cabin.');
+          maybeTriggerDay3FirstTaskFlash();
         }
         break;
       case 'fire':
@@ -1177,6 +1223,10 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     state.minigame = null;
     state.inspectTimer = 0;
     state.stalkerVanished = false;
+    state.girlShadowState = 'idle';
+    state.girlShadowVanishTimer = 0;
+    state.day3FlashTriggered = false;
+    stopDay3AnomalyFlash();
     animateNico('idle');
     if (objects.soupIdleTex) {
       objects.soup.material.map = objects.soupIdleTex;
@@ -1444,6 +1494,45 @@ function create2DSession(containerEl, { playCutscene } = {}) {
         stampFootprint(1440 + (Math.random() - 0.5) * 70, 620 + Math.random() * 65);
       }
     }
+    // Day 2: Little Girl's Shadow in the outer snowy corner (vanishes when Nico walks closer!)
+    if (objects.girlShadow && objects.girlShadowFrames) {
+      const showGirl = state.day === 2 && state.girlShadowState !== 'gone';
+      objects.girlShadow.visible = showGirl;
+      if (showGirl) {
+        if (state.girlShadowState === 'idle') {
+          const cyc = Math.floor(state.ambient * 2.2) % 6;
+          const idx = cyc === 5 ? 2 : (cyc % 2);
+          const tex = objects.girlShadowFrames[idx];
+          if (objects.girlShadow.material.map !== tex) {
+            objects.girlShadow.material.map = tex;
+            objects.girlShadow.material.needsUpdate = true;
+          }
+          objects.girlShadow.position.x = GIRL_SHADOW_POS.x;
+          objects.girlShadow.material.opacity = 0.86 + Math.sin(state.ambient * 3.0) * 0.08;
+          const distToGirl = Math.hypot(player.x - GIRL_SHADOW_POS.x, player.y - GIRL_SHADOW_POS.y);
+          if (distToGirl < 235) {
+            state.girlShadowState = 'vanishing';
+            state.girlShadowVanishTimer = 0;
+          }
+        } else if (state.girlShadowState === 'vanishing') {
+          state.girlShadowVanishTimer += delta;
+          const tex = state.girlShadowVanishTimer < 0.26
+            ? objects.girlShadowFrames[3]
+            : objects.girlShadowFrames[4];
+          if (objects.girlShadow.material.map !== tex) {
+            objects.girlShadow.material.map = tex;
+            objects.girlShadow.material.needsUpdate = true;
+          }
+          objects.girlShadow.position.x = GIRL_SHADOW_POS.x + (Math.random() - 0.5) * 10;
+          objects.girlShadow.material.opacity = Math.max(0, 1 - state.girlShadowVanishTimer / 0.54);
+          if (state.girlShadowVanishTimer >= 0.54) {
+            state.girlShadowState = 'gone';
+            objects.girlShadow.visible = false;
+          }
+        }
+      }
+    }
+
     // Day 3: Subtle distant Stalker silhouette peeking past the southern treeline (vanishes if Nico approaches!)
     if (objects.distantStalker) {
       const showStalker = state.day === 3 && !state.stalkerVanished;
@@ -1457,11 +1546,33 @@ function create2DSession(containerEl, { playCutscene } = {}) {
         }
       }
     }
-    // Day 4: Flickering cabin lantern glow
+    // Day 4: Flickering cabin lantern glow + Glitchy Floor Tiles
     if (state.day === 4) {
       el.cabinGlow.style.opacity = Math.sin(state.ambient * 19) > -0.65 ? '0.88' : '0.28';
+      for (const gt of state.glitchTiles) {
+        gt.timer -= delta;
+        if (gt.timer <= 0) {
+          gt.timer = 0.08 + Math.random() * 0.42;
+          const active = Math.random() < 0.72;
+          gt.mesh.visible = active;
+          if (active && state.glitchTextures.length > 0) {
+            const nextTex = state.glitchTextures[Math.floor(Math.random() * state.glitchTextures.length)];
+            if (gt.mesh.material.map !== nextTex) {
+              gt.mesh.material.map = nextTex;
+              gt.mesh.material.needsUpdate = true;
+            }
+            const jx = (Math.random() < 0.35) ? (Math.floor(Math.random() * 3) - 1) * 12 : 0;
+            const jy = (Math.random() < 0.25) ? (Math.floor(Math.random() * 3) - 1) * 6 : 0;
+            gt.mesh.position.set(gt.baseX + jx, -(gt.baseY + jy), -18.5);
+            gt.mesh.material.opacity = 0.48 + Math.random() * 0.42;
+          }
+        }
+      }
     } else {
       el.cabinGlow.style.opacity = '1';
+      for (const gt of state.glitchTiles) {
+        if (gt.mesh.visible) gt.mesh.visible = false;
+      }
     }
     objects.snowman.position.y = -(SNOWMAN_POS.y + Math.sin(state.ambient * 1.5 + 1) * 1);
     objects.soup.scale.setScalar(1 + (state.done.soup ? Math.sin(state.ambient * 3.8) * 0.035 : 0));
@@ -1804,7 +1915,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       firewood: 'firewood.png',
       soup: 'soup_pot.png', soupSteam: 'soup_pot_steaming.png',
       fireUnlit: 'firepit_unlit.png', fireLit1: 'firepit_lit_1.png', fireLit2: 'firepit_lit_2.png',
-      bowls: 'two_bowls.png', snowman: 'snowman.png', snowPile: 'snow_pile.png', mitten: 'mitten.png',
+      bowls: 'two_bowls.png', snowman: 'snowman.png', snowPile: 'snow_pile.png', mitten: 'button_eye.png',
       lostFound: 'lost_found.png', garland: 'cabin_garland.png',
       decoBench0: 'deco_bench_0.png', decoBench90: 'deco_bench_90.png',
       decoBench180: 'deco_bench_180.png', decoBench270: 'deco_bench_270.png',
@@ -1819,6 +1930,9 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       nicoRight0: 'nico_right_0.png', nicoRight1: 'nico_right_1.png', nicoRight2: 'nico_right_2.png',
       nicoFish0: 'nico_fish_0.png', nicoFish1: 'nico_fish_1.png', nicoFish2: 'nico_fish_2.png',
       nicoPick0: 'nico_pickup_0.png', nicoPick1: 'nico_pickup_1.png',
+      girlShadow0: 'girl_shadow_0.png', girlShadow1: 'girl_shadow_1.png',
+      girlShadow2: 'girl_shadow_2.png', girlShadow3: 'girl_shadow_3.png',
+      girlShadow4: 'girl_shadow_4.png',
     };
     const maps = Object.fromEntries(
       await Promise.all(Object.entries(files).map(async ([key, file]) => [key, await texture(`${ASSETS}${file}`)])),
@@ -1910,6 +2024,105 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     objects.nicoBaseY = objects.nico.scale.y;
     objects.nicoBaseX = objects.nico.scale.x;
     objects.nico.visible = true;
+
+    // Day 2: Little Girl's Shadow in the outer snowy corner
+    objects.girlShadowFrames = [
+      maps.girlShadow0, maps.girlShadow1, maps.girlShadow2, maps.girlShadow3, maps.girlShadow4,
+    ];
+    objects.girlShadow = addSprite(
+      maps.girlShadow0,
+      GIRL_SHADOW_POS.x,
+      GIRL_SHADOW_POS.y,
+      PX,
+      PX,
+      2.35,
+      2000 + Math.round((GIRL_SHADOW_POS.y + 42) * 2),
+    );
+    objects.girlShadow.visible = false;
+
+    // Day 4: Procedural pixel glitch floor tiles (non-blocking visual corruption)
+    const makeGlitchTex = (variant) => {
+      const c = document.createElement('canvas');
+      c.width = 16;
+      c.height = 16;
+      const g = c.getContext('2d');
+      if (variant === 0) {
+        // Void/static checkerboard
+        for (let y = 0; y < 16; y += 2) {
+          for (let x = 0; x < 16; x += 2) {
+            g.fillStyle = ((x + y) / 2) % 2 === 0 ? '#090d1a' : '#2a375e';
+            g.fillRect(x, y, 2, 2);
+          }
+        }
+        g.fillStyle = '#a82638';
+        g.fillRect(0, 6, 16, 2);
+      } else if (variant === 1) {
+        // Horizontal VHS snow tear bars
+        g.fillStyle = '#141c36';
+        g.fillRect(0, 0, 16, 16);
+        g.fillStyle = '#5a72a8';
+        g.fillRect(2, 2, 12, 3);
+        g.fillRect(0, 9, 14, 2);
+        g.fillStyle = '#c43246';
+        g.fillRect(4, 13, 10, 2);
+      } else if (variant === 2) {
+        // Inverted cold-cyan & abyssal scanline block
+        g.fillStyle = '#070a14';
+        g.fillRect(0, 0, 16, 16);
+        for (let y = 0; y < 16; y += 4) {
+          g.fillStyle = y === 8 ? '#72a8d8' : '#222f54';
+          g.fillRect(0, y, 16, 2);
+        }
+      } else {
+        // Scattered dark snow-static corruption
+        g.fillStyle = '#1b2442';
+        g.fillRect(0, 0, 16, 16);
+        const pts = [[1,2,'#070a14'],[5,4,'#8aa2d4'],[10,3,'#b82c3e'],[3,10,'#070a14'],[8,11,'#6d88c2'],[12,13,'#070a14']];
+        for (const [px, py, col] of pts) {
+          g.fillStyle = col;
+          g.fillRect(px, py, 3, 2);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+    state.glitchTextures = [0, 1, 2, 3].map(makeGlitchTex);
+    const glitchCoords = [
+      // Around cabin clearing & southern path
+      [1180, 620], [1310, 740], [1440, 810], [1575, 760], [1690, 610],
+      [1230, 880], [1385, 955], [1515, 930], [1660, 865], [1780, 950],
+      [1110, 780], [1020, 895], [1290, 1065], [1455, 1110], [1615, 1085],
+      [1370, 1245], [1525, 1290], [1205, 1210], [1695, 1215], [1435, 1380],
+      // East pine woods
+      [1940, 710], [2060, 825], [2185, 735], [2290, 880], [1985, 1015],
+      [2130, 1095], [2340, 1060], [2020, 1220], [2210, 1310],
+      // West bank & creek approach
+      [895, 790], [965, 995], [855, 1120], [1045, 1175], [910, 1310],
+    ];
+    for (const [gx, gy] of glitchCoords) {
+      const sz = 42 + ((gx + gy) % 3) * 10;
+      const mat = new THREE.MeshBasicMaterial({
+        map: state.glitchTextures[(gx + gy) % 4],
+        transparent: true,
+        opacity: 0.72,
+        depthTest: false,
+        depthWrite: false,
+      });
+      const mesh = new THREE.Mesh(new THREE.PlaneGeometry(sz, sz), mat);
+      mesh.position.set(gx, -gy, -18.5);
+      mesh.renderOrder = 2;
+      mesh.visible = false;
+      scene.add(mesh);
+      state.glitchTiles.push({
+        mesh,
+        baseX: gx,
+        baseY: gy,
+        timer: Math.random() * 0.3,
+      });
+    }
 
     for (let i = 0; i < 5; i++) {
       const mesh = addSprite(maps.firewood, 0, 0, PX, PX, 2, 0);
@@ -2071,6 +2284,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       paused = true;
       state.keys.clear();
       campsite?.closeBuildMode();
+      stopDay3AnomalyFlash();
       bgm.pause();
       rootEl.classList.add('is-paused-blur');
     },
@@ -2087,8 +2301,13 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       paused = true;
       if (rafId) cancelAnimationFrame(rafId);
       unsubSettings?.();
+      stopDay3AnomalyFlash();
       bgm.pause();
       bgm.src = '';
+      jumpscareSound.pause();
+      jumpscareSound.src = '';
+      for (const tex of state.glitchTextures) tex.dispose();
+      state.glitchTextures = [];
       window.removeEventListener('resize', onResize);
       window.removeEventListener('keydown', onKeyDown, true);
       window.removeEventListener('keyup', onKeyUp);

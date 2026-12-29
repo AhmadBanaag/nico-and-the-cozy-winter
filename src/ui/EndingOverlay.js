@@ -281,30 +281,76 @@ export class EndingOverlay {
   }
 
   /**
-   * Bad Ending Blackout (follows the sudden 3D JumpscareSequence):
-   * Pure black silence -> 3 slow unanswered wooden door knocks synchronized
-   * with progressive text -> 3 full seconds of lingering dread before returning to forest.
+   * Synthesizes a realistic, unsettling metallic spoon scraping against an empty ceramic bowl.
    */
-  playBadEndingBlackout({ onKnocks, onComplete }) {
+  _playSpoonScrape() {
+    try {
+      const ctx = audioManager.getContext();
+      if (!ctx || ctx.state !== 'running') return;
+      const out = audioManager.getBus('ui') || ctx.destination;
+      const now = ctx.currentTime;
+
+      const dur = 0.42;
+      const len = Math.floor(ctx.sampleRate * dur);
+      const buf = ctx.createBuffer(1, len, ctx.sampleRate);
+      const data = buf.getChannelData(0);
+      for (let i = 0; i < len; i++) {
+        const t = i / ctx.sampleRate;
+        const env = Math.sin((t / dur) * Math.PI) * Math.exp(-t * 1.4);
+        // Subtle metallic-on-ceramic friction harmonics
+        const ring =
+          Math.sin(Math.PI * 2 * (1860 + t * 240) * t) * 0.28 +
+          Math.sin(Math.PI * 2 * (3120 - t * 180) * t) * 0.18;
+        const grit = (Math.random() * 2 - 1) * 0.42;
+        data[i] = (ring + grit) * env;
+      }
+
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+
+      const bp = ctx.createBiquadFilter();
+      bp.type = 'bandpass';
+      bp.frequency.setValueAtTime(2150, now);
+      bp.frequency.linearRampToValueAtTime(2650, now + dur);
+      bp.Q.value = 3.2;
+
+      const g = ctx.createGain();
+      g.gain.value = 0.45;
+
+      src.connect(bp);
+      bp.connect(g);
+      g.connect(out);
+      src.start(now);
+    } catch {}
+  }
+
+  /**
+   * Bad Ending Blackout (follows the sudden 3D JumpscareSequence):
+   * Pure black silence -> 3 slow echoes of a spoon scraping an empty bowl
+   * -> 3 full seconds of lingering dread before returning Nico to the forest.
+   */
+  playBadEndingBlackout({ onComplete }) {
     this.clear();
     this._root.classList.add('is-visible');
     this._blackoutEl.classList.add('is-active');
     this._blackoutTextEl.textContent = '';
 
     this._delay(850, () => {
-      onKnocks?.();
-      this._blackoutTextEl.textContent = 'Knock...';
+      this._playSpoonScrape();
+      this._blackoutTextEl.textContent = 'Scrape...';
     });
 
-    this._delay(850 + 780, () => {
-      this._blackoutTextEl.textContent = 'Knock...  knock...';
+    this._delay(850 + 820, () => {
+      this._playSpoonScrape();
+      this._blackoutTextEl.textContent = 'Scrape...  scrape...';
     });
 
-    this._delay(850 + 1560, () => {
-      this._blackoutTextEl.textContent = 'Knock...  knock...  knock...';
+    this._delay(850 + 1640, () => {
+      this._playSpoonScrape();
+      this._blackoutTextEl.textContent = 'Scrape...  scrape...  scrape...';
     });
 
-    this._delay(850 + 1560 + 3000, () => {
+    this._delay(850 + 1640 + 3000, () => {
       this.clear();
       onComplete?.();
     });
@@ -395,21 +441,21 @@ export class EndingOverlay {
       { type: 'line', cls: 'dim', text: '', speed: 1, pause: 100 },
       { type: 'line', cls: 'text', text: 'C:\\NICO> verify_door --lock', speed: 30, pause: 320 },
       { type: 'line', cls: 'dim', text: '  [OK] CABIN_DOOR_LATCHED', speed: 14, pause: 180 },
-      { type: 'line', cls: 'warn', text: '  [ERR] MEMORIES_INCOMPLETE — ROOM_WREN.LOCKED', speed: 18, pause: 440, glitch: true },
-      { type: 'line', cls: 'text', text: '  [OK] FIREPLACE_IGNITED', speed: 18, pause: 340 },
+      { type: 'line', cls: 'warn', text: '  [ERR] BEAR_INCOMPLETE — ROOM_WREN.LOCKED', speed: 18, pause: 440, glitch: true },
+      { type: 'line', cls: 'text', text: '  [OK] SOUP_SIMMERING  (PANTRY: EMPTY)', speed: 18, pause: 340 },
       { type: 'line', cls: 'dim', text: '', speed: 1, pause: 80 },
       {
         type: 'correct',
         cls: 'warn',
         prefix: 'C:\\NICO> set_table --bowls ',
         wrong: '1',
-        right: '2   // WHY DID YOU SET TWO BOWLS?',
+        right: '2   // WHY IS THE POT ALWAYS FULL?',
         pauseMid: 680,
         glitch: true,
       },
       { type: 'line', cls: 'dim', text: '', speed: 1, pause: 100 },
       { type: 'line', cls: 'text', text: '  REWINDING TAPE TO DAY_01 ... 7:15 PM', speed: 32, pause: 480 },
-      { type: 'line', cls: 'accent', text: '  > EVERYTHING IS COZY AND SAFE.', speed: 44, pause: 420 },
+      { type: 'line', cls: 'accent', text: '  > EVERYTHING IS WARM AND SAFE.', speed: 44, pause: 420 },
       { type: 'line', cls: 'dim', text: '  [ENDING: WARM — LOOP RESTARTED]', speed: 20, pause: 160 },
     ];
 
@@ -422,30 +468,27 @@ export class EndingOverlay {
   showTrueEnding({ onMainMenu }) {
     const script = [
       { type: 'line', cls: 'dim', text: 'WINTER_ARCHIVE_OS [Version 1.94.05]', speed: 12, pause: 240 },
-      { type: 'line', cls: 'dim', text: '(c) 1994 Hollow Pine Memory Tape. All rights reserved.', speed: 10, pause: 360 },
-      { type: 'line', cls: 'dim', text: '', speed: 1, pause: 100 },
-      { type: 'line', cls: 'text', text: 'C:\\NICO> verify_door --lock', speed: 30, pause: 320 },
-      { type: 'line', cls: 'dim', text: '  [OK] CABIN_DOOR_LATCHED   (0.0m)', speed: 14, pause: 180 },
-      { type: 'line', cls: 'dim', text: '  [OK] MEMORY_01: RED_MITTEN.DAT', speed: 14, pause: 150 },
-      { type: 'line', cls: 'dim', text: '  [OK] MEMORY_02: SMALL_MUG.DAT', speed: 14, pause: 150 },
-      { type: 'line', cls: 'dim', text: '  [OK] MEMORY_03: WREN_DRAWING.DAT', speed: 14, pause: 150 },
-      { type: 'line', cls: 'dim', text: '  [OK] MEMORY_04: SNOWMAN_PHOTO.DAT', speed: 14, pause: 440 },
+      { type: 'line', cls: 'text', text: 'C:\\NICO> restore_memory --all', speed: 28, pause: 260 },
+      { type: 'line', cls: 'dim', text: '  [OK] BEAR_HEAD.DAT   [OK] BEAR_BODY.DAT', speed: 12, pause: 140 },
+      { type: 'line', cls: 'dim', text: '  [OK] BEAR_ARMS.DAT   [OK] BEAR_LEGS.DAT', speed: 12, pause: 320 },
+      { type: 'line', cls: 'text', text: "  Wren's room unlocked. Nico sits by the fire and puts the bear together.", speed: 24, pause: 420 },
       { type: 'line', cls: 'dim', text: '', speed: 1, pause: 80 },
-      { type: 'line', cls: 'text', text: 'C:\\NICO> entity_status --query', speed: 28, pause: 240 },
       {
         type: 'correct',
         cls: 'warn',
-        prefix: '  RESULT: ',
-        wrong: 'STALKER_APPROACHING...',
-        right: 'SMALL FIGURE HOLDING ONE RED MITTEN.',
-        pauseMid: 620,
+        prefix: '  RECONSTRUCTING: ',
+        wrong: 'WREN_TEDDY_BEAR.OBJ',
+        right: 'ERROR — IT IS NO LONGER A BEAR.',
+        pauseMid: 680,
         glitch: true,
       },
+      { type: 'line', cls: 'warn', text: "  Wren's body lies still by the fire. There is nowhere left to hide.", speed: 28, pause: 520, glitch: true },
+      { type: 'line', cls: 'warn', text: '  That winter there was no food. Nico survived the only way left.', speed: 28, pause: 580, glitch: true },
       { type: 'line', cls: 'dim', text: '', speed: 1, pause: 100 },
-      { type: 'line', cls: 'text', text: "  Wren's room unlocked.", speed: 34, pause: 420 },
-      { type: 'line', cls: 'text', text: '  Snowfall process terminated. Morning light detected.', speed: 28, pause: 520 },
-      { type: 'line', cls: 'accent', text: '  > GOODBYE, WREN.', speed: 62, pause: 420 },
-      { type: 'line', cls: 'dim', text: '  [TRUE ENDING: GOODBYE — TAPE ARCHIVED]', speed: 20, pause: 160 },
+      { type: 'line', cls: 'text', text: '  At the door, the creature shrinks into a small girl in a red scarf.', speed: 28, pause: 480 },
+      { type: 'line', cls: 'text', text: '  Morning reaches the pines.', speed: 32, pause: 420 },
+      { type: 'line', cls: 'accent', text: '  > WREN... I AM SORRY.', speed: 62, pause: 420 },
+      { type: 'line', cls: 'dim', text: '  [TRUE ENDING — TAPE ARCHIVED]', speed: 20, pause: 160 },
     ];
 
     this._playCmdEnding(script, [

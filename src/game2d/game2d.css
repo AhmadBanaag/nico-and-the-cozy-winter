@@ -560,6 +560,34 @@
 }
 
 .game2d-root .day-fade.active { opacity: 1; }
+
+/* Day 3 Sudden Disturbing Full-Screen Tape Splice Flash */
+.game2d-root .anomaly-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 25;
+  background: #000;
+  pointer-events: none;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.game2d-root .anomaly-flash img {
+  width: 104%;
+  height: 104%;
+  object-fit: cover;
+  filter: contrast(1.22) brightness(1.06);
+  animation: g2dAnomalyJitter 0.08s steps(2) infinite;
+}
+
+@keyframes g2dAnomalyJitter {
+  0%   { transform: translate(0, 0) scale(1.02); opacity: 1; }
+  33%  { transform: translate(-5px, 3px) scale(1.04); opacity: 0.92; }
+  66%  { transform: translate(6px, -4px) scale(1.03); opacity: 1; }
+  100% { transform: translate(-2px, 2px) scale(1.05); opacity: 0.88; }
+}
 .game2d-root .hidden { display: none !important; }
 .game2d-root .load-error { position: absolute; inset: auto 12px 12px; z-index: 19; padding: 10px; background: #fff; color: #8d2e2e; }
 .game2d-root .panel-faded { opacity: 0.68; }

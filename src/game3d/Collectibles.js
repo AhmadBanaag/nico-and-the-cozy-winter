@@ -2,45 +2,45 @@ import * as THREE from 'three';
 import { eventBus } from '../core/EventBus.js';
 
 /**
- * The 4 Optional Memory Collectibles Hidden in the Forest (GDD Day 5):
- *  1. Red Mitten
- *  2. Wooden Bowl
- *  3. Toy Sled
- *  4. Child's Drawing
+ * The 4 Optional Memory Collectibles Hidden in the Forest (Updated Lore — Day 5):
+ *  1. Teddy Bear Head (one button eye missing)
+ *  2. Teddy Bear Body (torn seams, pale stuffing)
+ *  3. Teddy Bear Arms (small stitched cloth arms)
+ *  4. Teddy Bear Legs (worn plush legs)
  *
- * Holding all 4 unlocks the True Ending (Goodbye).
+ * Holding all 4 pieces of Wren's teddy bear unlocks the True Ending.
  * Items spawn ahead along Nico's exploration path as hidden cabinDistance
  * shrinks so they are genuinely discoverable in an endless looping forest.
  */
 
 const MEMORY_DEFS = [
   {
-    id: 'mitten',
-    label: 'red mitten',
+    id: 'bear_head',
+    label: "teddy bear's head",
     material: 'fabric',
-    spawnAtDistance: 0.96, // Spawns shortly after start so player discovers the mechanic naturally
-    whisper: "Wren's red mitten.",
+    spawnAtDistance: 0.96,
+    whisper: "A teddy bear's head... one button eye is missing.",
   },
   {
-    id: 'bowl',
-    label: 'wooden bowl',
-    material: 'wood',
+    id: 'bear_body',
+    label: "teddy bear's body",
+    material: 'fabric',
     spawnAtDistance: 0.72,
-    whisper: 'The second bowl.',
+    whisper: "The bear's body. That winter... there was no food left.",
   },
   {
-    id: 'sled',
-    label: 'toy sled',
-    material: 'wood_metal',
+    id: 'bear_arms',
+    label: "teddy bear's arms",
+    material: 'fabric',
     spawnAtDistance: 0.48,
-    whisper: 'Her little wooden sled.',
+    whisper: 'Its little arms... the pantry was bare, and the hunger grew.',
   },
   {
-    id: 'drawing',
-    label: "child's drawing",
-    material: 'paper',
+    id: 'bear_legs',
+    label: "teddy bear's legs",
+    material: 'fabric',
     spawnAtDistance: 0.24,
-    whisper: 'A drawing of two kids by a cabin.',
+    whisper: 'The last piece. It belongs to Wren... bring it home.',
   },
 ];
 
@@ -74,49 +74,142 @@ export class Collectibles {
   }
 
   _createMemoryMeshes() {
-    const redMat = this._psx.createPsxMaterial({ color: 0xa6262a, flatShading: true });
-    const woodMat = this._psx.createPsxMaterial({ color: 0x7a5136, flatShading: true });
-    const paperMat = this._psx.createPsxMaterial({ color: 0xded6c3, flatShading: true });
-    const darkMat = this._psx.createPsxMaterial({ color: 0x26201c, flatShading: true });
-    this._materials.push(redMat, woodMat, paperMat, darkMat);
+    const plushMat = this._psx.createPsxMaterial({ color: 0x7b563b, flatShading: true });
+    const snoutMat = this._psx.createPsxMaterial({ color: 0xb08b6a, flatShading: true });
+    const stuffMat = this._psx.createPsxMaterial({ color: 0xd9d2c5, flatShading: true });
+    const darkMat = this._psx.createPsxMaterial({ color: 0x161210, flatShading: true });
+    const socketMat = this._psx.createPsxMaterial({ color: 0x2a1a14, flatShading: true });
+    const threadMat = this._psx.createPsxMaterial({ color: 0x8f2429, flatShading: true });
+    this._materials.push(plushMat, snoutMat, stuffMat, darkMat, socketMat, threadMat);
+
+    const track = (geo) => {
+      this._geometries.push(geo);
+      return geo;
+    };
 
     for (const def of MEMORY_DEFS) {
       const group = new THREE.Group();
 
-      if (def.id === 'mitten') {
-        const palmGeo = new THREE.BoxGeometry(0.24, 0.08, 0.30);
-        const thumbGeo = new THREE.BoxGeometry(0.10, 0.07, 0.14);
-        this._geometries.push(palmGeo, thumbGeo);
-        const palm = new THREE.Mesh(palmGeo, redMat);
-        const thumb = new THREE.Mesh(thumbGeo, redMat);
-        thumb.position.set(0.14, 0, 0.03);
-        thumb.rotation.y = 0.5;
-        group.add(palm, thumb);
-        group.position.y = 0.06;
-      } else if (def.id === 'bowl') {
-        const bowlGeo = new THREE.CylinderGeometry(0.18, 0.11, 0.12, 8);
-        this._geometries.push(bowlGeo);
-        const bowl = new THREE.Mesh(bowlGeo, woodMat);
-        bowl.position.y = 0.06;
-        group.add(bowl);
-      } else if (def.id === 'sled') {
-        const deckGeo = new THREE.BoxGeometry(0.32, 0.04, 0.54);
-        const runnerGeo = new THREE.BoxGeometry(0.04, 0.08, 0.58);
-        this._geometries.push(deckGeo, runnerGeo);
-        const deck = new THREE.Mesh(deckGeo, woodMat);
-        deck.position.y = 0.10;
-        const r1 = new THREE.Mesh(runnerGeo, darkMat);
-        r1.position.set(-0.13, 0.04, 0);
-        const r2 = new THREE.Mesh(runnerGeo, darkMat);
-        r2.position.set(0.13, 0.04, 0);
-        group.add(deck, r1, r2);
+      if (def.id === 'bear_head') {
+        const skull = new THREE.Mesh(track(new THREE.SphereGeometry(0.19, 7, 6)), plushMat);
+        skull.scale.set(1.06, 0.96, 0.98);
+        skull.position.y = 0.19;
+        group.add(skull);
+
+        const earGeo = track(new THREE.SphereGeometry(0.075, 6, 5));
+        for (const sx of [-1, 1]) {
+          const ear = new THREE.Mesh(earGeo, plushMat);
+          ear.scale.set(1, 1, 0.6);
+          ear.position.set(sx * 0.16, 0.34, -0.02);
+          group.add(ear);
+        }
+
+        const snout = new THREE.Mesh(track(new THREE.SphereGeometry(0.085, 6, 5)), snoutMat);
+        snout.scale.set(1.1, 0.8, 0.9);
+        snout.position.set(0, 0.15, 0.16);
+        group.add(snout);
+
+        const nose = new THREE.Mesh(track(new THREE.BoxGeometry(0.055, 0.036, 0.035)), darkMat);
+        nose.position.set(0, 0.17, 0.23);
+        group.add(nose);
+
+        // Left glossy button eye + right empty torn socket with red thread
+        const eyeL = new THREE.Mesh(track(new THREE.CylinderGeometry(0.032, 0.032, 0.018, 7)), darkMat);
+        eyeL.rotation.x = Math.PI / 2;
+        eyeL.position.set(-0.075, 0.23, 0.168);
+        group.add(eyeL);
+
+        const socketR = new THREE.Mesh(track(new THREE.CylinderGeometry(0.03, 0.03, 0.016, 6)), socketMat);
+        socketR.rotation.x = Math.PI / 2;
+        socketR.position.set(0.075, 0.23, 0.164);
+        group.add(socketR);
+
+        const thread = new THREE.Mesh(track(new THREE.BoxGeometry(0.012, 0.055, 0.012)), threadMat);
+        thread.position.set(0.082, 0.195, 0.175);
+        thread.rotation.z = 0.25;
+        group.add(thread);
+
+        const stuffGeo = track(new THREE.DodecahedronGeometry(0.042, 0));
+        for (let i = 0; i < 3; i++) {
+          const puff = new THREE.Mesh(stuffGeo, stuffMat);
+          puff.position.set((i - 1) * 0.055, 0.03, (i % 2) * 0.03 - 0.01);
+          group.add(puff);
+        }
+      } else if (def.id === 'bear_body') {
+        const torso = new THREE.Mesh(track(new THREE.SphereGeometry(0.21, 7, 6)), plushMat);
+        torso.scale.set(0.95, 1.18, 0.78);
+        torso.position.y = 0.16;
+        torso.rotation.x = Math.PI * 0.36;
+        group.add(torso);
+
+        const belly = new THREE.Mesh(track(new THREE.SphereGeometry(0.145, 7, 5)), snoutMat);
+        belly.scale.set(0.92, 1.05, 0.55);
+        belly.position.set(0, 0.20, 0.07);
+        belly.rotation.x = Math.PI * 0.36;
+        group.add(belly);
+
+        const stitchGeo = track(new THREE.BoxGeometry(0.04, 0.012, 0.012));
+        for (let i = 0; i < 4; i++) {
+          const st = new THREE.Mesh(stitchGeo, darkMat);
+          st.position.set(0, 0.24 - i * 0.025, 0.15 - i * 0.05);
+          group.add(st);
+        }
+
+        const stuffGeo = track(new THREE.DodecahedronGeometry(0.048, 0));
+        for (let i = 0; i < 4; i++) {
+          const puff = new THREE.Mesh(stuffGeo, stuffMat);
+          puff.position.set((i - 1.5) * 0.045, 0.28 + (i % 2) * 0.02, -0.14);
+          group.add(puff);
+        }
+
+        const snag = new THREE.Mesh(track(new THREE.BoxGeometry(0.14, 0.022, 0.035)), threadMat);
+        snag.position.set(0.04, 0.29, -0.12);
+        snag.rotation.y = 0.4;
+        group.add(snag);
+      } else if (def.id === 'bear_arms') {
+        const limbGeo = track(new THREE.CylinderGeometry(0.055, 0.068, 0.34, 6));
+        const pawGeo = track(new THREE.SphereGeometry(0.068, 6, 5));
+        const stuffGeo = track(new THREE.DodecahedronGeometry(0.046, 0));
+        for (const [x, z, rotY] of [[-0.04, -0.06, 0.38], [0.05, 0.08, -0.52]]) {
+          const ag = new THREE.Group();
+          const limb = new THREE.Mesh(limbGeo, plushMat);
+          limb.rotation.z = Math.PI / 2;
+          ag.add(limb);
+          const paw = new THREE.Mesh(pawGeo, snoutMat);
+          paw.position.x = 0.17;
+          ag.add(paw);
+          const stuff = new THREE.Mesh(stuffGeo, stuffMat);
+          stuff.position.x = -0.18;
+          ag.add(stuff);
+          ag.position.set(x, 0.07, z);
+          ag.rotation.y = rotY;
+          group.add(ag);
+        }
       } else {
-        const sheetGeo = new THREE.BoxGeometry(0.34, 0.015, 0.26);
-        this._geometries.push(sheetGeo);
-        const sheet = new THREE.Mesh(sheetGeo, paperMat);
-        sheet.position.y = 0.03;
-        sheet.rotation.y = 0.4;
-        group.add(sheet);
+        const thighGeo = track(new THREE.CylinderGeometry(0.068, 0.078, 0.34, 6));
+        const footGeo = track(new THREE.SphereGeometry(0.085, 6, 5));
+        const padGeo = track(new THREE.CylinderGeometry(0.052, 0.052, 0.02, 6));
+        const stuffGeo = track(new THREE.DodecahedronGeometry(0.052, 0));
+        for (const [x, z, rotY] of [[-0.05, -0.09, 0.25], [0.04, 0.10, -0.35]]) {
+          const lg = new THREE.Group();
+          const thigh = new THREE.Mesh(thighGeo, plushMat);
+          thigh.rotation.z = Math.PI / 2;
+          lg.add(thigh);
+          const foot = new THREE.Mesh(footGeo, plushMat);
+          foot.scale.set(0.85, 1.15, 0.9);
+          foot.position.set(0.18, 0.02, 0);
+          lg.add(foot);
+          const pad = new THREE.Mesh(padGeo, snoutMat);
+          pad.rotation.z = Math.PI / 2;
+          pad.position.set(0.24, 0.02, 0);
+          lg.add(pad);
+          const stuff = new THREE.Mesh(stuffGeo, stuffMat);
+          stuff.position.x = -0.18;
+          lg.add(stuff);
+          lg.position.set(x, 0.08, z);
+          lg.rotation.y = rotY;
+          group.add(lg);
+        }
       }
 
       // Faint warm memory glint so player can spot it in the dark snow nearby
