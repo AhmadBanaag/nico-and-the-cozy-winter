@@ -103,9 +103,24 @@ export class CampsiteDecor {
     this._tutorialShown = false;
 
     this._buildTextures = {
-      wooden_bench: this._maps.decoBench,
-      wooden_table: this._maps.decoTable,
-      wooden_sign: this._maps.decoSign,
+      wooden_bench: {
+        0: this._maps.decoBench0,
+        90: this._maps.decoBench90,
+        180: this._maps.decoBench180,
+        270: this._maps.decoBench270,
+      },
+      wooden_table: {
+        0: this._maps.decoTable0,
+        90: this._maps.decoTable90,
+        180: this._maps.decoTable0,
+        270: this._maps.decoTable90,
+      },
+      wooden_sign: {
+        0: this._maps.decoSign0,
+        90: this._maps.decoSign90,
+        180: this._maps.decoSign180,
+        270: this._maps.decoSign270,
+      },
       snowman: this._maps.snowman,
       lantern: this._maps.decoLanternLit,
       lanternOff: this._maps.decoLanternOff,
@@ -278,10 +293,22 @@ export class CampsiteDecor {
     this._refreshUI();
   }
 
+  _getTextureFor(type, rotation = 0, lit = true) {
+    if (type === 'lantern') {
+      return lit ? this._buildTextures.lantern : this._buildTextures.lanternOff;
+    }
+    const entry = this._buildTextures[type];
+    if (entry && !entry.isTexture) {
+      const rot = ((Math.round(rotation / 90) * 90) % 360 + 360) % 360;
+      return entry[rot] || entry[0];
+    }
+    return entry;
+  }
+
   rotateSelection() {
     if (!this.active) return;
     this.rotation = (this.rotation + 90) % 360;
-    this._updatePreviewVisual();
+    this._rebuildPreviewMesh();
   }
 
   _snap(val) {
@@ -367,14 +394,14 @@ export class CampsiteDecor {
   _rebuildPreviewMesh() {
     this._destroyPreviewMesh();
     const def = this.getCatalogDef(this.selectedType);
-    const tex = this._buildTextures[def.type];
+    const tex = this._getTextureFor(def.type, this.rotation, true);
     if (!tex) return;
     const w = (tex.image?.naturalWidth || 32) * def.scale;
     const h = (tex.image?.naturalHeight || 32) * def.scale;
     const mat = new THREE.MeshBasicMaterial({
       map: tex,
       transparent: true,
-      opacity: 0.65,
+      opacity: 0.68,
       color: 0x66ff88,
       depthTest: false,
       depthWrite: false,
@@ -391,8 +418,9 @@ export class CampsiteDecor {
     const def = this.getCatalogDef(this.selectedType);
     this._previewValid = this._isValidPlacement(this._previewPos.x, this._previewPos.y, def);
     this._previewMesh.position.set(this._previewPos.x, -(this._previewPos.y - 16), 3.6);
-    this._previewMesh.scale.x = this.rotation === 180 || this.rotation === 270 ? -1 : 1;
-    this._previewMesh.rotation.z = this.rotation === 90 ? 0.14 : this.rotation === 270 ? -0.14 : 0;
+    const isDirectional = def.type === 'wooden_bench' || def.type === 'wooden_sign' || def.type === 'wooden_table';
+    this._previewMesh.scale.x = !isDirectional && (this.rotation === 180 || this.rotation === 270) ? -1 : 1;
+    this._previewMesh.rotation.z = 0;
     this._previewMesh.material.color.setHex(this._previewValid ? 0x6dff96 : 0xff6b6b);
   }
 
@@ -426,10 +454,7 @@ export class CampsiteDecor {
 
   _spawnPlacedItem(record) {
     const def = this.getCatalogDef(record.type);
-    const tex =
-      record.type === 'lantern' && !record.lit
-        ? this._buildTextures.lanternOff
-        : this._buildTextures[record.type];
+    const tex = this._getTextureFor(record.type, record.rotation || 0, record.lit);
     if (!tex) return;
 
     const w = (tex.image?.naturalWidth || 32) * def.scale;
@@ -444,8 +469,9 @@ export class CampsiteDecor {
     const { x, y } = record.position;
     mesh.position.set(x, -(y - h * 0.28), 2.42 + y * 0.0005);
     mesh.renderOrder = 2000 + Math.round(y * 2);
-    mesh.scale.x = record.rotation === 180 || record.rotation === 270 ? -1 : 1;
-    mesh.rotation.z = record.rotation === 90 ? 0.14 : record.rotation === 270 ? -0.14 : 0;
+    const isDirectional = def.type === 'wooden_bench' || def.type === 'wooden_sign' || def.type === 'wooden_table';
+    mesh.scale.x = !isDirectional && (record.rotation === 180 || record.rotation === 270) ? -1 : 1;
+    mesh.rotation.z = 0;
     this._scene.add(mesh);
 
     let glowMesh = null;
@@ -518,7 +544,8 @@ export class CampsiteDecor {
         this.sittingOn = item;
         this._state.player.x = item.x;
         this._state.player.y = item.y - 34;
-        this._state.player.dir = 'down';
+        const dirMap = { 0: 'down', 90: 'right', 180: 'up', 270: 'left' };
+        this._state.player.dir = dirMap[item.rotation || 0] || 'down';
         this._setMessage('Nico rests on the wooden bench. (Move or press E to stand)');
       }
       return;
