@@ -37,7 +37,7 @@ const SIGNPOST_POS = { x: 1032, y: 636 };
 const STUMP_POS = { x: 1632, y: 654 };
 const SNOWMAN_POS = { x: 1815, y: 765 };
 const LOST_FOUND_POS = { x: 1015, y: 715 };
-const GIRL_SHADOW_POS = { x: 2260, y: 505 };
+const GIRL_SHADOW_POS = { x: 1120, y: 1320 };
 const CHORES_BY_DAY = [
   ['rabbit', 'soup'],
   ['snowman', 'mitten'],
@@ -219,6 +219,9 @@ function create2DSession(containerEl, { playCutscene } = {}) {
         <div id="minigame-fill" class="minigame-fill"></div>
         <div id="minigame-marker" class="minigame-marker hidden"></div>
       </div>
+      <div id="minigame-progress-track" class="minigame-progress-track hidden">
+        <div id="minigame-progress-fill" class="minigame-progress-fill"></div>
+      </div>
       <div id="minigame-hint" class="minigame-hint"></div>
     </div>
     <div id="inspect-box" class="inspect-box hidden"></div>
@@ -296,6 +299,8 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     minigameZone: rootEl.querySelector('#minigame-zone'),
     minigameFill: rootEl.querySelector('#minigame-fill'),
     minigameMarker: rootEl.querySelector('#minigame-marker'),
+    minigameProgressTrack: rootEl.querySelector('#minigame-progress-track'),
+    minigameProgressFill: rootEl.querySelector('#minigame-progress-fill'),
     minigameHint: rootEl.querySelector('#minigame-hint'),
     inspectBox: rootEl.querySelector('#inspect-box'),
     prompt: rootEl.querySelector('#prompt'),
@@ -349,6 +354,11 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     e.stopPropagation();
     startAudio();
     dismissNight1Guide();
+  });
+  el.result?.addEventListener('click', (e) => {
+    if (!state.tooCold || paused || disposed) return;
+    e.stopPropagation();
+    resetDay();
   });
 
   async function runDayCutscene(dayNum) {
@@ -766,6 +776,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
         ? `${mg.missText || 'Missed! Recovering...'} (${mg.cooldown.toFixed(1)}s)`
         : mg.hint;
       const isTiming = mg.kind === 'chop' || mg.kind === 'soup' || mg.kind === 'snowman';
+      const hasSeparateProgress = mg.kind === 'soup' || mg.kind === 'snowman';
       el.minigameZone.classList.toggle('hidden', !isTiming || inCooldown);
       el.minigameMarker.classList.toggle('hidden', !isTiming || inCooldown);
       if (isTiming) {
@@ -777,11 +788,18 @@ function create2DSession(containerEl, { playCutscene } = {}) {
         const pct = Math.max(0, Math.min(100, (mg.cooldown / (mg.cooldownMax || 1)) * 100));
         el.minigameFill.style.width = `${Math.round(pct)}%`;
       } else {
-        el.minigameFill.style.width = mg.kind === 'chop' ? '0%' : `${Math.round((mg.fill || 0) * 100)}%`;
+        el.minigameFill.style.width = isTiming ? '0%' : `${Math.round((mg.fill || 0) * 100)}%`;
+      }
+      if (el.minigameProgressTrack && el.minigameProgressFill) {
+        el.minigameProgressTrack.classList.toggle('hidden', !hasSeparateProgress);
+        if (hasSeparateProgress) {
+          el.minigameProgressFill.style.width = `${Math.round((mg.fill || 0) * 100)}%`;
+        }
       }
     } else {
       el.minigamePanel.classList.add('hidden');
       el.minigamePanel.classList.remove('is-cooldown');
+      el.minigameProgressTrack?.classList.add('hidden');
     }
 
     if (state.inspectTimer > 0 && state.inspectText) {
@@ -1383,11 +1401,15 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     updateHud();
   }
 
-  function showResult(text) {
+  function showResult(text, retryable = false) {
     el.result.textContent = text;
+    el.result.classList.toggle('is-retryable', retryable);
     el.result.classList.remove('hidden');
   }
-  function hideResult() { el.result.classList.add('hidden'); }
+  function hideResult() {
+    el.result.classList.add('hidden');
+    el.result.classList.remove('is-retryable');
+  }
 
   function resetDay() {
     state.minute = 19 * 60 + 15;
@@ -1894,8 +1916,14 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     if (state.cold >= 100 && !state.tooCold) {
       state.tooCold = true;
       state.fishing = false;
+      state.minigame = null;
       animateNico('idle');
-      showResult('Brr! Nico needs a warm-up.\nPress R to try this day again.');
+      showResult(
+        mobileInput.isMobile
+          ? 'Brr! Nico needs a warm-up.\nTap here to try this day again.'
+          : 'Brr! Nico needs a warm-up.\nPress R or click here to try this day again.',
+        true,
+      );
     }
   }
 
@@ -2457,7 +2485,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       return;
     }
     if (event.code === 'KeyE' && !state.complete && !state.tooCold && !state.finished) interact();
-    if (event.code === 'KeyR' && state.tooCold) resetDay();
+    if (state.tooCold && ['KeyR', 'KeyE', 'Space', 'Enter'].includes(event.code)) resetDay();
   };
 
   const onKeyUp = (event) => state.keys.delete(event.code);

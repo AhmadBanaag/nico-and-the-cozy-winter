@@ -333,6 +333,23 @@
   box-shadow: 0 0 8px rgba(255, 255, 255, 0.85);
 }
 
+.game2d-root .minigame-progress-track {
+  position: relative;
+  height: 6px;
+  margin-top: 6px;
+  border: 1px solid #445378;
+  border-radius: 2px;
+  background: #0d1324;
+  overflow: hidden;
+}
+
+.game2d-root .minigame-progress-fill {
+  height: 100%;
+  width: 0%;
+  background: linear-gradient(90deg, #6fa8dc 0%, #9fd4ff 100%);
+  transition: width 0.12s ease-out;
+}
+
 .game2d-root .minigame-hint {
   margin-top: 6px;
   font-size: 11px;
@@ -541,7 +558,7 @@
 
 .game2d-root .result {
   position: absolute;
-  z-index: 15;
+  z-index: 26;
   inset: 38% 30% auto;
   min-height: 150px;
   display: grid;
@@ -556,6 +573,17 @@
   font-size: 20px;
   font-weight: 800;
   white-space: pre-line;
+}
+
+.game2d-root .result.is-retryable {
+  cursor: pointer;
+  pointer-events: auto;
+  border-color: var(--g2d-gold);
+}
+
+.game2d-root .result.is-retryable:hover,
+.game2d-root .result.is-retryable:active {
+  background: rgba(24, 33, 58, 0.98);
 }
 
 /* Subtle Arcade CRT scanline cohesion over HUD panels */

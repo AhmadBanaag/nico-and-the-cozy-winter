@@ -344,6 +344,13 @@
   padding: 6px 10px;
 }
 
+.is-mobile-device .game2d-root .result {
+  inset: 26% 18% auto;
+  min-height: 96px;
+  padding: 14px 18px;
+  font-size: 14px;
+}
+
 /* Choice A: Ultra-Compact Top-Left & Top-Right Strips */
 .is-mobile-device .game2d-root .day-panel {
   top: 12px;
