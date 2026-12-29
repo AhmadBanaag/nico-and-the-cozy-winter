@@ -18,6 +18,7 @@ export class MobileControls {
     this._onPause = onPause || null;
     this._phase = 'menu';
     this._paused = false;
+    this._guideActive = false;
 
     this._root = document.createElement('div');
     this._root.className = 'mobile-hud';
@@ -65,11 +66,16 @@ export class MobileControls {
       if (this._paused) mobileInput.reset();
       this._syncVisibility();
     });
+    eventBus.on('ui:guideActive', ({ active }) => {
+      this._guideActive = Boolean(active);
+      if (this._guideActive) mobileInput.reset();
+      this._syncVisibility();
+    });
   }
 
   _syncVisibility() {
     if (!this._root) return;
-    const playing = (this._phase === 'playing2d' || this._phase === 'playing3d') && !this._paused;
+    const playing = (this._phase === 'playing2d' || this._phase === 'playing3d') && !this._paused && !this._guideActive;
     this._root.classList.toggle('is-visible', playing);
     this._root.classList.toggle('is-3d', this._phase === 'playing3d');
     if (!playing) {

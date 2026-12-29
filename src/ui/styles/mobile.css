@@ -214,9 +214,13 @@
 }
 
 .is-mobile-device .game2d-root .build-panel {
-  bottom: 58px;
-  width: min(390px, 66vw);
+  bottom: 64px;
+  width: min(350px, 58vw);
   padding: 6px 8px 7px;
+}
+
+.is-mobile-device .game2d-root.is-build-open .prompt {
+  bottom: 192px;
 }
 
 .is-mobile-device .game2d-root .build-panel__top {

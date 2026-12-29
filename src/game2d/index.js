@@ -334,12 +334,14 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     guideActive = true;
     state.keys.clear();
     el.night1Guide.classList.remove('hidden');
+    eventBus.emit('ui:guideActive', { active: true });
   }
 
   function dismissNight1Guide() {
     if (!guideActive) return;
     guideActive = false;
     el.night1Guide?.classList.add('hidden');
+    eventBus.emit('ui:guideActive', { active: false });
     previous = performance.now();
   }
 
@@ -811,6 +813,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       el.prompt.textContent = promptText;
     }
     el.prompt.classList.toggle('hidden', !promptText);
+    rootEl.classList.toggle('is-build-open', Boolean(campsite?.active));
 
     const position = screenPosition(state.player.x, state.player.y);
     const dayBox = rootEl.querySelector('.day-panel').getBoundingClientRect();
@@ -2531,6 +2534,8 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     dispose() {
       disposed = true;
       paused = true;
+      guideActive = false;
+      eventBus.emit('ui:guideActive', { active: false });
       if (rafId) cancelAnimationFrame(rafId);
       unsubSettings?.();
       stopDay3AnomalyFlash();

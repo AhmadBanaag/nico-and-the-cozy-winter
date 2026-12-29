@@ -423,6 +423,10 @@
   color: #e6eefc;
 }
 
+.game2d-root.is-build-open .prompt {
+  bottom: calc(clamp(44px, 6vh, 74px) + 212px);
+}
+
 .game2d-root .build-panel__top {
   display: flex;
   align-items: center;
