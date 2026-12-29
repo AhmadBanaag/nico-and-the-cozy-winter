@@ -40,6 +40,7 @@ export class MobileControls {
           <button type="button" class="mobile-btn mobile-btn--sub" data-tap="KeyF">LIGHT</button>
         </div>
         <div class="mobile-act-row">
+          <button type="button" class="mobile-btn mobile-btn--sub mobile-only-2d" data-tap="KeyH">WARM</button>
           <button type="button" class="mobile-btn mobile-btn--sub mobile-only-2d" data-tap="KeyB">BUILD</button>
           <button type="button" class="mobile-btn mobile-btn--sub mobile-only-3d" data-run>RUN</button>
           <button type="button" class="mobile-btn mobile-btn--main" data-tap="KeyE">
