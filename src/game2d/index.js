@@ -617,6 +617,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     fishWait: 0,
     fishWindow: 0,
     fishWillBite: false,
+    fishTarget: { x: FISH_TARGET.x, y: FISH_TARGET.y },
     castFrameTimer: 0,
     ambient: 0,
     elapsed: 0,
@@ -898,6 +899,47 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     return inside;
   }
 
+  function isOnBridge(x, footY) {
+    const onMainBridge = x >= 385 && x <= 805 && footY >= 1062 && footY <= 1182;
+    const onNorthBridge = x >= 246 && x <= 354 && footY >= 700 && footY <= 942;
+    return onMainBridge || onNorthBridge;
+  }
+
+  // Dynamic Riverbank Fishing: cast from ANY walkable bank along the creek (or either bridge)
+  function findRiverCast(px, py) {
+    const footY = py + 44;
+    if (pointInPoly(px, footY, CREEK_WATER_POLY) && !isOnBridge(px, footY)) return null;
+    let best = null;
+    let bestDist = 112;
+    for (let a = 0; a < 24; a++) {
+      const ang = (a / 24) * Math.PI * 2;
+      const dx = Math.cos(ang);
+      const dy = Math.sin(ang);
+      for (let r = 28; r <= 108; r += 10) {
+        const wx = px + dx * r;
+        const wy = footY + dy * r;
+        if (pointInPoly(wx, wy, CREEK_WATER_POLY) && !isOnBridge(wx, wy)) {
+          if (r < bestDist) {
+            bestDist = r;
+            let tx = wx;
+            let ty = wy;
+            for (let extra = 20; extra <= 65; extra += 15) {
+              const ex = px + dx * (r + extra);
+              const ey = footY + dy * (r + extra);
+              if (pointInPoly(ex, ey, CREEK_WATER_POLY) && !isOnBridge(ex, ey)) {
+                tx = ex;
+                ty = ey;
+              }
+            }
+            best = { tx, ty, dx, dy };
+          }
+          break;
+        }
+      }
+    }
+    return best;
+  }
+
   function isBlocked(point, includeLogs = true) {
     const { x, y } = point;
     // Check physical collisions at Nico's BOOTS (footY = y + 44), not his chest!
@@ -1028,7 +1070,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       if (log.visible) candidates.push({ kind: 'wood', index, x: log.x, y: log.y, label: 'Gather firewood' });
     });
     for (const chore of state.chores) {
-      if (choreDone(chore)) continue;
+      if (choreDone(chore) || chore === 'fish') continue;
       let pos;
       if (chore === 'rabbit') pos = state.rabbitPos;
       else if (chore === 'soup') pos = SOUP_POS;
@@ -1038,7 +1080,8 @@ function create2DSession(containerEl, { playCutscene } = {}) {
         pos = state.done.decorate === 'found'
           ? { x: CABIN_POS.x, y: CABIN_POS.baseY + 25 }
           : { x: objects.decor.position.x, y: -objects.decor.position.y };
-      } else pos = FISH_SPOT;
+      }
+      if (!pos) continue;
       const label = chore === 'decorate' && state.done.decorate === 'found' ? 'Hang the decorations' : choreName(chore);
       candidates.push({ kind: chore, x: pos.x, y: pos.y, label });
     }
@@ -1047,8 +1090,18 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     } else {
       candidates.push({ kind: 'chop', x: STUMP_POS.x, y: STUMP_POS.y, label: 'Chop craft wood at stump' });
     }
-    const fishingLabel = state.chores.includes('fish') && !state.done.fish ? 'Catch a fish' : 'Fish (optional)';
-    candidates.push({ kind: 'fishing', x: FISH_SPOT.x, y: FISH_SPOT.y, label: fishingLabel });
+    const riverCast = findRiverCast(state.player.x, state.player.y);
+    if (riverCast) {
+      const fishingLabel = state.chores.includes('fish') && !state.done.fish ? 'Catch a fish' : 'Fish (optional)';
+      // Slightly offset virtual distance so picking up a log right at Nico's feet still wins over fishing
+      candidates.push({
+        kind: 'fishing',
+        x: state.player.x + riverCast.dx * 56,
+        y: state.player.y + riverCast.dy * 56,
+        cast: riverCast,
+        label: fishingLabel,
+      });
+    }
     let fireLabel = state.done.fire ? 'The fireplace is lit' : 'Light the fireplace';
     if (state.wood < woodNeed()) fireLabel = `Gather ${woodNeed() - state.wood} more wood`;
     else if (!allChoresDone()) fireLabel = 'Finish chores before lighting fire';
@@ -1144,7 +1197,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       if (mg.kind === 'fish') {
         mg.fill = Math.min(1, mg.fill + 0.30);
         playPickup();
-        spawnBurst(FISH_TARGET.x, FISH_TARGET.y, 0x9cc6ee, 7);
+        spawnBurst(state.fishTarget.x, state.fishTarget.y, 0x9cc6ee, 7);
         if (mg.fill >= 1) {
           state.fishCaught++;
           if (state.chores.includes('fish')) {
@@ -1235,7 +1288,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
           hint: 'Tap [E] fast to reel it in!',
         };
         playPickup();
-        spawnBurst(FISH_TARGET.x, FISH_TARGET.y, 0x9cc6ee, 10);
+        spawnBurst(state.fishTarget.x, state.fishTarget.y, 0x9cc6ee, 10);
       } else if (state.fishWait > 0) {
         setMessage('The bobber is drifting. Wait for a bite!');
       }
@@ -1284,11 +1337,14 @@ function create2DSession(containerEl, { playCutscene } = {}) {
         break;
       case 'fishing':
         state.fishing = true;
+        state.fishTarget = item.cast
+          ? { x: item.cast.tx, y: item.cast.ty }
+          : { x: FISH_TARGET.x, y: FISH_TARGET.y };
         state.fishWait = 1.6 + Math.random() * 2.2;
         state.fishWindow = 0;
         state.fishWillBite = true;
         state.castFrameTimer = 0;
-        state.player.facing = -1;
+        state.player.facing = state.fishTarget.x >= state.player.x ? 1 : -1;
         animateNico('cast');
         setMessage('Cast your line... watch the creek fish & bobber!');
         break;
@@ -1816,10 +1872,10 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     }
 
     if (objects.fishingLine && objects.fishingBobber) {
-      const startX = player.x - 18;
+      const startX = player.x + (player.facing >= 0 ? 18 : -18);
       const startY = -(player.y - 69);
-      const endX = FISH_TARGET.x;
-      const endY = -FISH_TARGET.y;
+      const endX = state.fishTarget.x;
+      const endY = -state.fishTarget.y;
       const positions = objects.fishingLine.geometry.attributes.position;
       positions.setXYZ(0, startX, startY, 3.4);
       positions.setXYZ(1, (startX + endX) * 0.5, (startY + endY) * 0.5 + 24, 3.4);
@@ -1853,12 +1909,20 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     }
 
     // Animate underwater swimming fish silhouettes & water ripples inside the icy creek!
+    let closestFishIdx = -1;
+    if (state.fishing && state.creekFish.length > 0) {
+      let bestFd = Infinity;
+      for (let i = 0; i < state.creekFish.length; i++) {
+        const fd = Math.hypot(state.fishTarget.x - state.creekFish[i].x, state.fishTarget.y - state.creekFish[i].y);
+        if (fd < bestFd) { bestFd = fd; closestFishIdx = i; }
+      }
+    }
     for (let idx = 0; idx < state.creekFish.length; idx++) {
       const f = state.creekFish[idx];
-      if (state.fishing && idx === 0) {
+      if (state.fishing && idx === closestFishIdx) {
         // Nearest fish gently swims toward Nico's fishing bobber!
-        const dx = FISH_TARGET.x - f.x;
-        const dy = FISH_TARGET.y - f.y;
+        const dx = state.fishTarget.x - f.x;
+        const dy = state.fishTarget.y - f.y;
         const d = Math.hypot(dx, dy);
         if (d > 14) {
           f.vx = (dx / d) * 44;
