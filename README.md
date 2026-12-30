@@ -12,6 +12,7 @@
 ![Vite](https://img.shields.io/badge/Vite-6.4-646CFF?style=flat&logo=vite&logoColor=white)
 ![JavaScript](https://img.shields.io/badge/JavaScript-ES2022-F7DF1E?style=flat&logo=javascript&logoColor=black)
 ![Platform](https://img.shields.io/badge/Platform-Desktop%20%26%20Mobile-4a7ab5?style=flat)
+![Version](https://img.shields.io/badge/Version-v0.2.0-d4a65a?style=flat)
 ![Status](https://img.shields.io/badge/Status-Playable-4c9a6a?style=flat)
 
 **Nico and the Cozy Winter** is a playable browser game set in a quiet, snow-covered clearing deep in the pines. Winter has arrived, the evenings are short, and Nico has plenty of cozy chores to finish before night settles in—gathering firewood, simmering warm soup, waving to forest neighbors, building a snowman, and fishing by the frozen creek.
@@ -23,10 +24,22 @@
 ## Highlights
 
 - **Cozy Winter Clearing:** Explore a moonlit 16-bit pixel-art cabin yard and surrounding pine woods with animated characters, falling snow, chimney smoke, and swimming creek fish.
-- **Tactile Daily Activities:** Chop firewood at the stump, reel in fish at the icy creek, stir warm soup, build a snowman, and keep the fireplace burning.
+- **Tactile Daily Activities:** Chop firewood at the stump, fish from any riverbank along the icy creek, stir warm soup, build a snowman, and keep the fireplace burning.
+- **Optional Campsite Decorating:** Craft, rotate, and place benches, tables, signs, lanterns, and birdhouses around the cabin yard using spare Craft Wood.
 - **Retro CRT & VHS Atmosphere:** Cylindrical CRT presentation with subtle scanlines, terminal story interludes, and handcrafted winter soundscapes.
-- **Desktop & Mobile Ready:** Plays seamlessly with keyboard & mouse on desktop, and automatically enables a frosted-glass touch joystick and controls on mobile browsers.
+- **Desktop & Mobile Ready:** Plays seamlessly with keyboard & mouse on desktop, and automatically enables a frosted-glass touch joystick and landscape controls on mobile browsers.
 - **Multiple Endings:** What you remember—and what you bring home—shapes how the winter ends.
+
+---
+
+## What's New in v0.2.0
+
+- **Campsite Build Mode (`[B]` / `BUILD`):** Optional grid-snapped decorating outside the cabin with directional rotation sprites, separate Craft Wood pool, and automatic persistence between nights.
+- **2D Hand-Warming (`[H]` / `WARM`):** Rub Nico's mittens anytime during evening chores to lower the Chilly meter.
+- **Dynamic Timing Mini-Games:** Wood chopping, soup stirring, and snowman packing now feature randomized marker speeds, randomized target zones, miss recovery cooldowns, and a dedicated progress bar.
+- **Full Riverbank Fishing:** Cast your line from any walkable side of the icy creek (or either bridge) with dynamic bobber placement and fish attraction.
+- **Quest Inventory & Guide Arrow:** Picked-up quest items now appear in the bottom-left hotbar with a pixel directional arrow pointing to the drop-off spot.
+- **Night 1 Instructions & Mobile Polish:** Added a retro Night 1 instructions card, tappable mobile retry box, overlap-free landscape HUD layout, and deployment cache headers.
 
 ---
 
@@ -52,9 +65,10 @@ Open **`http://localhost:5173/`** in your browser to play.
 | **Move** | `W A S D` or Arrow Keys | Left Virtual Joystick |
 | **Look (3D)** | Mouse | Drag Right Half of Screen |
 | **Interact / Use** | `E` | `USE [E]` Button |
-| **Run** | `Shift` | Hold `RUN` Button |
-| **Flashlight / Crank** | `F` / Hold `R` | `LIGHT` / Hold `CRANK` |
-| **Warm Hands** | Hold `H` | Hold `WARM` |
+| **Warm Hands** | `H` (Hold in 3D) | `WARM` Button |
+| **Campsite Build (2D)** | `B` (`R` Rotate) | `BUILD` Button |
+| **Run (3D)** | `Shift` | Hold `RUN` Button |
+| **Flashlight / Crank (3D)** | `F` / Hold `R` | `LIGHT` / Hold `CRANK` |
 | **Pause** | `Esc` | Top-Right `\|\|` Button |
 
 ---
