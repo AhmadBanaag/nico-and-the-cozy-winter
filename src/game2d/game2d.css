@@ -223,6 +223,12 @@
   text-shadow: 1px 1px 0 #0d1222;
 }
 
+.game2d-root .inv-slot--quest {
+  border-color: var(--g2d-gold);
+  background: rgba(240, 190, 114, 0.18);
+  box-shadow: 0 0 8px rgba(240, 190, 114, 0.32);
+}
+
 .game2d-root .inv-fish {
   font-size: 13px;
   font-weight: 800;

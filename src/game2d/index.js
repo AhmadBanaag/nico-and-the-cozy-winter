@@ -207,7 +207,10 @@ function create2DSession(containerEl, { playCutscene } = {}) {
         <img id="fish-icon" src="/assets/2d/sprites/fish.png" alt="Fish" class="hidden" />
         <span id="fish-count" class="inv-count"></span>
       </div>
-      <div class="inv-slot"></div>
+      <div class="inv-slot" id="quest-slot">
+        <img id="quest-icon" src="/assets/2d/sprites/button_eye.png" alt="Quest Item" class="hidden" />
+        <span id="quest-count" class="inv-count"></span>
+      </div>
       <div class="inv-slot"></div>
       <div class="inv-slot"></div>
       <button type="button" id="build-toggle-btn" class="inv-build-btn" title="Campsite Build Mode [B]">BUILD [B]</button>
@@ -294,6 +297,9 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     inventory: rootEl.querySelector('#inventory'),
     fishIcon: rootEl.querySelector('#fish-icon'),
     fishCount: rootEl.querySelector('#fish-count'),
+    questSlot: rootEl.querySelector('#quest-slot'),
+    questIcon: rootEl.querySelector('#quest-icon'),
+    questCount: rootEl.querySelector('#quest-count'),
     minigamePanel: rootEl.querySelector('#minigame-panel'),
     minigameTitle: rootEl.querySelector('#minigame-title'),
     minigameZone: rootEl.querySelector('#minigame-zone'),
@@ -727,6 +733,12 @@ function create2DSession(containerEl, { playCutscene } = {}) {
   function currentGoal() {
     for (const chore of state.chores) {
       if (choreDone(chore)) continue;
+      if (chore === 'mitten' && state.done.mitten === 'found') {
+        return 'Put the loose button eye in the Lost & Found.';
+      }
+      if (chore === 'decorate' && state.done.decorate === 'found') {
+        return 'Hang the decorations on the cabin.';
+      }
       return `${choreName(chore)}.`;
     }
     if (state.wood < woodNeed()) return `${woodName()} (woods or chopping stump).`;
@@ -755,6 +767,26 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     el.inventory.textContent = `${state.wood}`;
     if (el.fishIcon) el.fishIcon.classList.toggle('hidden', state.fishCaught <= 0);
     el.fishCount.textContent = state.fishCaught > 0 ? `${state.fishCaught}` : '';
+
+    // Slot 3: Carried quest item (Day 2 Loose Button Eye or Day 3 Cabin Decorations)
+    const carryingButton = state.day === 2 && state.done.mitten === 'found';
+    const carryingDecor = state.day === 3 && state.done.decorate === 'found';
+    if (el.questSlot && el.questIcon && el.questCount) {
+      const hasQuestItem = carryingButton || carryingDecor;
+      el.questSlot.classList.toggle('inv-slot--quest', hasQuestItem);
+      el.questIcon.classList.toggle('hidden', !hasQuestItem);
+      if (carryingButton) {
+        if (!el.questIcon.src.endsWith('button_eye.png')) el.questIcon.src = '/assets/2d/sprites/button_eye.png';
+        el.questIcon.alt = 'Loose Button Eye';
+        el.questCount.textContent = '1';
+      } else if (carryingDecor) {
+        if (!el.questIcon.src.endsWith('cabin_garland.png')) el.questIcon.src = '/assets/2d/sprites/cabin_garland.png';
+        el.questIcon.alt = 'Cabin Decorations';
+        el.questCount.textContent = '1';
+      } else {
+        el.questCount.textContent = '';
+      }
+    }
 
     const taskRows = [];
     if (!state.finished) {
@@ -1810,6 +1842,14 @@ function create2DSession(containerEl, { playCutscene } = {}) {
           if (state.girlShadowVanishTimer >= 0.54) {
             state.girlShadowState = 'gone';
             objects.girlShadow.visible = false;
+
+    // Objective Guide Arrows (Style B: orbiting pointer around Nico + target bounce marker)
+    objects.guideArrow = addSprite(maps.guideArrow, 1440, 690, 2.2, 2.2, 8.5, 9200);
+    objects.guideArrow.material.depthTest = false;
+    objects.guideArrow.visible = false;
+    objects.targetArrow = addSprite(maps.guideArrow, LOST_FOUND_POS.x, LOST_FOUND_POS.y - 52, 2.4, 2.4, 8.5, 9200);
+    objects.targetArrow.material.depthTest = false;
+    objects.targetArrow.visible = false;
           }
         }
       }
@@ -1956,6 +1996,46 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     }
     // Update optional campsite decorations, placement preview & lantern glow
     campsite?.update(delta, state.ambient);
+
+    // Objective Guide Arrow (Style B) when carrying Day 2 Button Eye or Day 3 Cabin Decorations
+    if (objects.guideArrow && objects.targetArrow) {
+      let dropTarget = null;
+      if (state.day === 2 && state.done.mitten === 'found') {
+        dropTarget = { x: LOST_FOUND_POS.x, y: LOST_FOUND_POS.y, bobY: LOST_FOUND_POS.y - 52 };
+      } else if (state.day === 3 && state.done.decorate === 'found') {
+        dropTarget = { x: CABIN_POS.x, y: CABIN_POS.baseY + 25, bobY: CABIN_POS.baseY - 40 };
+      }
+      if (dropTarget && !state.complete && !state.tooCold) {
+        const dx = dropTarget.x - player.x;
+        const dy = dropTarget.y - player.y;
+        const dist = Math.hypot(dx, dy);
+        // Orbiting arrow around Nico pointing straight toward drop-off spot
+        objects.guideArrow.visible = dist > 110;
+        if (objects.guideArrow.visible) {
+          const ang = Math.atan2(dy, dx);
+          const orbitR = 68 + Math.sin(state.ambient * 5.2) * 6;
+          objects.guideArrow.position.set(
+            player.x + Math.cos(ang) * orbitR,
+            -(player.y + Math.sin(ang) * orbitR),
+            8.5,
+          );
+          // Three.js Y-up means screen-down dy is negated for rotation.z
+          objects.guideArrow.rotation.z = Math.atan2(-dy, dx);
+        }
+        // Bouncing downward arrow directly above the drop-off target
+        objects.targetArrow.visible = true;
+        objects.targetArrow.position.set(
+          dropTarget.x,
+          -(dropTarget.bobY + Math.sin(state.ambient * 5.0) * 7),
+          8.5,
+        );
+        objects.targetArrow.rotation.z = -Math.PI / 2;
+      } else {
+        objects.guideArrow.visible = false;
+        objects.targetArrow.visible = false;
+      }
+    }
+
     updateCamera();
   }
 
@@ -2239,6 +2319,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       girlShadow0: 'girl_shadow_0.png', girlShadow1: 'girl_shadow_1.png',
       girlShadow2: 'girl_shadow_2.png', girlShadow3: 'girl_shadow_3.png',
       girlShadow4: 'girl_shadow_4.png',
+      guideArrow: 'guide_arrow.png',
     };
     const maps = Object.fromEntries(
       await Promise.all(Object.entries(files).map(async ([key, file]) => [key, await texture(`${ASSETS}${file}`)])),
@@ -2346,6 +2427,14 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       2000 + Math.round((GIRL_SHADOW_POS.y + 42) * 2),
     );
     objects.girlShadow.visible = false;
+
+    // Objective Guide Arrows (Style B: orbiting pointer around Nico + target bounce marker)
+    objects.guideArrow = addSprite(maps.guideArrow, 1440, 690, 2.2, 2.2, 8.5, 9200);
+    objects.guideArrow.material.depthTest = false;
+    objects.guideArrow.visible = false;
+    objects.targetArrow = addSprite(maps.guideArrow, LOST_FOUND_POS.x, LOST_FOUND_POS.y - 52, 2.4, 2.4, 8.5, 9200);
+    objects.targetArrow.material.depthTest = false;
+    objects.targetArrow.visible = false;
 
     // Day 4: Procedural pixel glitch floor tiles (non-blocking visual corruption)
     const makeGlitchTex = (variant) => {
@@ -2477,16 +2566,24 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       campsite?.toggleBuildMode();
     });
 
+    const startDayParam = parseInt(new URLSearchParams(window.location.search).get('day') || '1', 10);
+    const initialDay = [1, 2, 3, 4].includes(startDayParam) ? startDayParam : 1;
+    if (initialDay !== 1) {
+      state.day = initialDay;
+      state.chores = CHORES_BY_DAY[initialDay - 1];
+      resetDay();
+    }
+
     await createTreeCanopies();
     if (disposed) return;
     updateCamera();
     updateHud();
     if (playCutscene) {
-      await runDayCutscene(1);
+      await runDayCutscene(initialDay);
     } else {
       startAudio();
     }
-    if (!disposed) showNight1Guide();
+    if (!disposed && initialDay === 1) showNight1Guide();
   }
 
   const onResize = () => {
@@ -2542,7 +2639,15 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       startHandWarming();
       return;
     }
-    // Quick shortcut [5] to jump straight into Day 4 -> Day 5 Freeze-and-Fold Transition
+    // Quick test shortcuts [1]-[4] to jump immediately to Day 1-4, and [5] for Day 5 3D
+    if (['Digit1', 'Digit2', 'Digit3', 'Digit4'].includes(event.code)) {
+      const targetDay = parseInt(event.code.replace('Digit', ''), 10);
+      state.day = targetDay;
+      state.chores = CHORES_BY_DAY[targetDay - 1];
+      resetDay();
+      setMessage(`Jumped to Day ${targetDay}.`, 1.8);
+      return;
+    }
     if (event.code === 'Digit5') {
       bgm.pause();
       eventBus.emit('game:triggerDay5', { sourceCanvas: el.canvas });
