@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { eventBus } from '../core/EventBus.js';
 import { settings } from '../core/Settings.js';
+import { audioManager } from '../core/AudioManager.js';
 import { mobileInput } from '../core/MobileInput.js';
 import { CampsiteDecor } from './CampsiteDecor.js';
 
@@ -328,7 +329,44 @@ function create2DSession(containerEl, { playCutscene } = {}) {
   pickupSound.preload = 'auto';
   const jumpscareSound = new Audio('/assets/audio/jumpscare.mp3');
   jumpscareSound.preload = 'auto';
+  let jumpscareRawBytes = null;
+  let jumpscareBuffer = null;
+  let jumpscareOnsetSec = 0;
+  let activeJumpscareSrc = null;
   let anomalyFlashTimer = null;
+
+  // Preload & decode jumpscare.mp3 via Web Audio so Day 3's flash hits at the exact loud onset (0ms delay!)
+  function decodeJumpscareIfReady() {
+    if (jumpscareBuffer || !jumpscareRawBytes) return;
+    const ctx = audioManager.ctx;
+    if (!ctx) return;
+    const copy = jumpscareRawBytes.slice(0);
+    ctx.decodeAudioData(
+      copy,
+      (decoded) => {
+        jumpscareBuffer = decoded;
+        const ch = decoded.getChannelData(0);
+        const sr = decoded.sampleRate;
+        let onsetSample = 0;
+        for (let i = 0; i < ch.length; i++) {
+          if (Math.abs(ch[i]) > 0.08) {
+            onsetSample = Math.max(0, i - Math.floor(sr * 0.012));
+            break;
+          }
+        }
+        jumpscareOnsetSec = onsetSample / sr;
+      },
+      () => {},
+    );
+  }
+  fetch('/assets/audio/jumpscare.mp3')
+    .then((r) => (r.ok ? r.arrayBuffer() : null))
+    .then((buf) => {
+      if (!buf || disposed) return;
+      jumpscareRawBytes = buf;
+      decodeJumpscareIfReady();
+    })
+    .catch(() => {});
 
   let audioStarted = false;
   let paused = false;
@@ -391,7 +429,10 @@ function create2DSession(containerEl, { playCutscene } = {}) {
   const unsubSettings = eventBus.on('settings:changed', applyVolumes);
 
   function startAudio() {
-    if (audioStarted || paused || disposed) return;
+    if (paused || disposed) return;
+    audioManager.unlock();
+    decodeJumpscareIfReady();
+    if (audioStarted) return;
     applyVolumes();
     bgm.play().then(() => {
       audioStarted = true;
@@ -420,6 +461,11 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       anomalyFlashTimer = null;
     }
     el.anomalyFlash?.classList.add('hidden');
+    if (activeJumpscareSrc) {
+      try { activeJumpscareSrc.stop(); } catch (_) {}
+      try { activeJumpscareSrc.disconnect(); } catch (_) {}
+      activeJumpscareSrc = null;
+    }
     jumpscareSound.pause();
     jumpscareSound.currentTime = 0;
   }
@@ -428,16 +474,49 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     if (state.day !== 3 || state.day3FlashTriggered || paused || disposed) return;
     state.day3FlashTriggered = true;
     applyVolumes();
+    audioManager.unlock();
+    decodeJumpscareIfReady();
     el.anomalyFlash?.classList.remove('hidden');
-    jumpscareSound.currentTime = 0;
-    jumpscareSound.play().catch(() => {});
+
+    const flashDurationSec = 0.62;
+    const ctx = audioManager.ctx;
+    if (ctx && jumpscareBuffer && audioManager.sfxGain) {
+      if (activeJumpscareSrc) {
+        try { activeJumpscareSrc.stop(); } catch (_) {}
+        activeJumpscareSrc = null;
+      }
+      const src = ctx.createBufferSource();
+      src.buffer = jumpscareBuffer;
+      const gain = ctx.createGain();
+      const now = ctx.currentTime;
+      gain.gain.setValueAtTime(1.05, now);
+      gain.gain.setValueAtTime(1.05, now + flashDurationSec - 0.06);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + flashDurationSec);
+      src.connect(gain);
+      gain.connect(audioManager.sfxGain);
+      const maxPlay = Math.max(0.15, jumpscareBuffer.duration - jumpscareOnsetSec);
+      src.start(now, jumpscareOnsetSec, Math.min(flashDurationSec + 0.04, maxPlay));
+      activeJumpscareSrc = src;
+      src.onended = () => {
+        if (activeJumpscareSrc === src) activeJumpscareSrc = null;
+      };
+    } else {
+      // Fallback if Web Audio buffer is still decoding
+      try {
+        jumpscareSound.currentTime = jumpscareOnsetSec > 0 ? jumpscareOnsetSec : 0.65;
+      } catch (_) {
+        jumpscareSound.currentTime = 0;
+      }
+      jumpscareSound.play().catch(() => {});
+    }
+
     if (anomalyFlashTimer) clearTimeout(anomalyFlashTimer);
     anomalyFlashTimer = setTimeout(() => {
       anomalyFlashTimer = null;
       el.anomalyFlash?.classList.add('hidden');
       jumpscareSound.pause();
       jumpscareSound.currentTime = 0;
-    }, 560);
+    }, Math.round(flashDurationSec * 1000));
   }
 
   // --- Three.js 2D Orthographic Pixel Renderer ---
@@ -643,6 +722,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     girlShadowState: 'idle',
     girlShadowVanishTimer: 0,
     day3FlashTriggered: false,
+    idleHintTimer: 0,
     glitchTiles: [],
     glitchTextures: [],
     player: { x: 1440, y: 690, dir: 'down', facing: 1, animation: 'idle', frame: 0, animTime: 0 },
@@ -1199,6 +1279,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
 
   function interact() {
     if (state.warmTimer > 0) return;
+    state.idleHintTimer = 0;
     if (state.minigame) {
       const mg = state.minigame;
       if ((mg.cooldown || 0) > 0) return;
@@ -1524,6 +1605,7 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     state.girlShadowState = 'idle';
     state.girlShadowVanishTimer = 0;
     state.day3FlashTriggered = false;
+    state.idleHintTimer = 0;
     stopDay3AnomalyFlash();
     animateNico('idle');
     if (objects.soupIdleTex) {
@@ -1997,19 +2079,63 @@ function create2DSession(containerEl, { playCutscene } = {}) {
     // Update optional campsite decorations, placement preview & lantern glow
     campsite?.update(delta, state.ambient);
 
-    // Objective Guide Arrow (Style B) when carrying Day 2 Button Eye or Day 3 Cabin Decorations
+    // Mode 1: Smart Idle Hint Arrow (Style B)
+    // Shows immediately for carried drop-off items or when the firepit is ready,
+    // and fades in automatically after 6s without chore progress to guide players to their next task.
     if (objects.guideArrow && objects.targetArrow) {
-      let dropTarget = null;
+      let target = null;
+      let forceShow = false;
+
       if (state.day === 2 && state.done.mitten === 'found') {
-        dropTarget = { x: LOST_FOUND_POS.x, y: LOST_FOUND_POS.y, bobY: LOST_FOUND_POS.y - 52 };
+        target = { x: LOST_FOUND_POS.x, y: LOST_FOUND_POS.y, bobY: LOST_FOUND_POS.y - 52 };
+        forceShow = true;
       } else if (state.day === 3 && state.done.decorate === 'found') {
-        dropTarget = { x: CABIN_POS.x, y: CABIN_POS.baseY + 25, bobY: CABIN_POS.baseY - 40 };
+        target = { x: CABIN_POS.x, y: CABIN_POS.baseY + 25, bobY: CABIN_POS.baseY - 40 };
+        forceShow = true;
+      } else if (!state.done.fire && state.wood >= woodNeed() && allChoresDone()) {
+        target = { x: FIRE_POS.x, y: FIRE_POS.y, bobY: FIRE_POS.y - 54 };
+        forceShow = true;
+      } else if (state.idleHintTimer >= 6.0) {
+        // Guide to next uncompleted chore, or nearest firewood log / chopping stump
+        for (const chore of state.chores) {
+          if (choreDone(chore)) continue;
+          if (chore === 'rabbit') target = { x: state.rabbitPos.x, y: state.rabbitPos.y, bobY: state.rabbitPos.y - 46 };
+          else if (chore === 'soup') target = { x: SOUP_POS.x, y: SOUP_POS.y, bobY: SOUP_POS.y - 48 };
+          else if (chore === 'snowman') target = { x: SNOWMAN_POS.x, y: SNOWMAN_POS.y, bobY: SNOWMAN_POS.y - 54 };
+          else if (chore === 'mitten' && objects.mitten?.visible) {
+            const mx = objects.mitten.position.x, my = -objects.mitten.position.y;
+            target = { x: mx, y: my, bobY: my - 40 };
+          } else if (chore === 'decorate' && objects.decor?.visible) {
+            const dx2 = objects.decor.position.x, dy2 = -objects.decor.position.y;
+            target = { x: dx2, y: dy2, bobY: dy2 - 42 };
+          } else if (chore === 'fish') {
+            target = { x: FISH_SPOT.x, y: FISH_SPOT.y, bobY: FISH_SPOT.y - 48 };
+          }
+          if (target) break;
+        }
+        if (!target && state.wood < woodNeed()) {
+          let bestLog = null;
+          let bestD = Infinity;
+          for (const log of state.logs) {
+            if (!log.visible) continue;
+            const d = Math.hypot(log.x - player.x, log.y - player.y);
+            if (d < bestD) { bestD = d; bestLog = log; }
+          }
+          if (bestLog) {
+            target = { x: bestLog.x, y: bestLog.y, bobY: bestLog.y - 42 };
+          } else {
+            target = { x: STUMP_POS.x, y: STUMP_POS.y, bobY: STUMP_POS.y - 48 };
+          }
+        }
       }
-      if (dropTarget && !state.complete && !state.tooCold) {
-        const dx = dropTarget.x - player.x;
-        const dy = dropTarget.y - player.y;
+
+      const canShow = Boolean(target) && !state.complete && !state.tooCold && !state.finished && !state.minigame && !state.fishing && !campsite?.active;
+      if (canShow) {
+        const fadeIn = forceShow ? 1 : Math.min(1, (state.idleHintTimer - 6.0) / 0.65);
+        const dx = target.x - player.x;
+        const dy = target.y - player.y;
         const dist = Math.hypot(dx, dy);
-        // Orbiting arrow around Nico pointing straight toward drop-off spot
+        // Orbiting arrow around Nico pointing straight toward objective
         objects.guideArrow.visible = dist > 110;
         if (objects.guideArrow.visible) {
           const ang = Math.atan2(dy, dx);
@@ -2019,17 +2145,18 @@ function create2DSession(containerEl, { playCutscene } = {}) {
             -(player.y + Math.sin(ang) * orbitR),
             8.5,
           );
-          // Three.js Y-up means screen-down dy is negated for rotation.z
           objects.guideArrow.rotation.z = Math.atan2(-dy, dx);
+          objects.guideArrow.material.opacity = fadeIn;
         }
-        // Bouncing downward arrow directly above the drop-off target
+        // Bouncing downward arrow directly above the target
         objects.targetArrow.visible = true;
         objects.targetArrow.position.set(
-          dropTarget.x,
-          -(dropTarget.bobY + Math.sin(state.ambient * 5.0) * 7),
+          target.x,
+          -(target.bobY + Math.sin(state.ambient * 5.0) * 7),
           8.5,
         );
         objects.targetArrow.rotation.z = -Math.PI / 2;
+        objects.targetArrow.material.opacity = fadeIn;
       } else {
         objects.guideArrow.visible = false;
         objects.targetArrow.visible = false;
@@ -2112,6 +2239,11 @@ function create2DSession(containerEl, { playCutscene } = {}) {
       }
     } else if (!state.finished && !state.tooCold) {
       state.minute += delta * 0.25;
+      if (!state.minigame && !state.fishing && !campsite?.active) {
+        state.idleHintTimer += delta;
+      } else {
+        state.idleHintTimer = 0;
+      }
       updateFishing(delta);
       updatePlayer(delta);
       warmup(delta);
